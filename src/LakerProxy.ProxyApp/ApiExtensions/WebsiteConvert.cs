@@ -13,10 +13,12 @@ namespace LakerProxy.ProxyApp.ApiExtensions
   public static class WebsiteConvert
   {
 
-    public static async Task<WebEntity> ToWeb(this Entity entity, AppServices services)
+    public static async Task<WebEntity> ToWeb(this Entity entity, AppServices services, ApiLookups lookups = null)
     {
       if (entity == null)
         return null;
+
+      lookups ??= new ApiLookups(services);
 
       var result = new WebEntity()
       {
@@ -39,12 +41,12 @@ namespace LakerProxy.ProxyApp.ApiExtensions
 
       foreach (var server in entity.Servers)
       {
-        var name = (await services.Server().GetById(server))?.Name;
+        var name = await lookups.ServerName(server);
         if (!string.IsNullOrWhiteSpace(name))
           result.Servers.Add(name);
       }
 
-      result.AcmeAccount = (await services.AcmeAccount().GetById(entity.AcmeAccount))?.Code ?? "";
+      result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);
 
       result.MaxRequestBodySize = ConvertToMaxRequestBodySizeString(entity.MaxRequestBodySize);
       result.MaxWebsiteDataSize = ConvertToMaxWebsiteDataSizeString(entity.MaxWebsiteDataSize);

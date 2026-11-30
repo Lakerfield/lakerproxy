@@ -29,6 +29,12 @@ namespace LakerProxy.Service
   public interface IWebsiteCollection : IBaseObservableCollection<Website>, ISaveToCollection<Website>, IDeleteFromCollection<Website>
   {
     Task<Website?> FindByHostname(string name);
+
+    /// <summary>
+    /// All websites with the certificate pfx/pem/key fields left out (dates and state
+    /// are kept). For listings that never need the actual certificates.
+    /// </summary>
+    Task<List<Website>> GetAllWithoutCertificateData();
   }
 
   public interface IAcmeAccountCollection : IBaseObservableCollection<AcmeAccount>, ISaveToCollection<AcmeAccount>

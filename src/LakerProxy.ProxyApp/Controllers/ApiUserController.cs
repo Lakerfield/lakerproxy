@@ -37,9 +37,10 @@ namespace LakerProxy.ProxyApp.Controllers
         return error;
       try
       {
-        var websites = await Services.ApiUser().GetAll();
+        var apiUsers = await Services.ApiUser().GetAll();
 
-        return Ok(websites.SelectAsync(e => ApiUserConvert.ToWeb(e, Services)));
+        var lookups = new ApiLookups(Services);
+        return Ok(apiUsers.SelectAsync(e => ApiUserConvert.ToWeb(e, Services, lookups)));
       }
       catch (Exception e)
       {

@@ -120,7 +120,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         try
         {
           ConnectionStatus = "Connecting...";
-          await foreach (var entry in Client.AcmeLogStream(StreamHistory, null, ct))
+          await foreach (var entry in Client.AcmeLogStream(StreamHistory, null, () => ConnectionStatus = "Connected, waiting for entries", ct))
           {
             backoff = TimeSpan.FromSeconds(1);
             ConnectionStatus = "Live";

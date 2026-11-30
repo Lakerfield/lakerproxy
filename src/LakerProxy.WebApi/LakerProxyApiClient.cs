@@ -377,12 +377,14 @@ namespace LakerProxy.WebApi
     /// </summary>
     public async IAsyncEnumerable<LogEntry> LogStream(
       int history = 100,
+      Action? onConnected = null,
       [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/log/stream?history={history}");
 
       using var response = await StreamingHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
       response.EnsureSuccessStatusCode();
+      onConnected?.Invoke();
 
       using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
       using var reader = new StreamReader(stream);
@@ -447,6 +449,7 @@ namespace LakerProxy.WebApi
     public async IAsyncEnumerable<AcmeLogEntry> AcmeLogStream(
       int history = 100,
       string? domain = null,
+      Action? onConnected = null,
       [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
       var query = $"?history={history}";
@@ -457,6 +460,7 @@ namespace LakerProxy.WebApi
 
       using var response = await StreamingHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
       response.EnsureSuccessStatusCode();
+      onConnected?.Invoke();
 
       using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
       using var reader = new StreamReader(stream);

@@ -57,6 +57,19 @@ namespace LakerProxy.Storage.Collections
       return Collection.Find(Filter.Eq(e => e.Hostname, hostname)).FirstOrDefaultAsync();
     }
 
+    public Task<List<Entity>> GetAllWithoutCertificateData()
+    {
+      var projection = Projection
+        .Exclude($"{nameof(Entity.Certificates)}.{nameof(Entity.CertificateData.CertificatePfx)}")
+        .Exclude($"{nameof(Entity.Certificates)}.{nameof(Entity.CertificateData.Certificate)}")
+        .Exclude($"{nameof(Entity.Certificates)}.{nameof(Entity.CertificateData.CertificateKey)}");
+
+      return Collection
+        .Find(FilterDefinition<Entity>.Empty)
+        .Project<Entity>(projection)
+        .ToListAsync();
+    }
+
     public async Task Save(Entity entity, Context context, IAppTransaction? transaction = default)
     {
       entity.Hostname = entity.Hostname.ToLower().Trim();

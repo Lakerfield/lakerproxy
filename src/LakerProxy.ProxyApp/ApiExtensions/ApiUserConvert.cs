@@ -8,10 +8,12 @@ namespace LakerProxy.ProxyApp.ApiExtensions
   public static class ApiUserConvert
   {
 
-    public static async Task<WebEntity> ToWeb(this Entity entity, AppServices services)
+    public static async Task<WebEntity> ToWeb(this Entity entity, AppServices services, ApiLookups lookups = null)
     {
       if (entity == null)
         return null;
+
+      lookups ??= new ApiLookups(services);
 
       var result = new WebEntity()
       {
@@ -24,13 +26,13 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         Comments = entity.Comments,
       };
 
-      var name = (await services.Server().GetById(entity.PrimaryServer))?.Name;
+      var name = await lookups.ServerName(entity.PrimaryServer);
       if (!string.IsNullOrWhiteSpace(name))
         result.Server = name;
 
       result.Website = (await services.Website().GetById(entity.Website))?.Hostname ?? "";
 
-      result.AcmeAccount = (await services.AcmeAccount().GetById(entity.AcmeAccount))?.Code ?? "";
+      result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);
 
       return result;
     }

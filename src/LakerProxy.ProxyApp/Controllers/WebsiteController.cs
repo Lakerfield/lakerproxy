@@ -39,9 +39,11 @@ namespace LakerProxy.ProxyApp.Controllers
         return error;
       try
       {
-        var websites = await Services.Website().GetAll();
+        // the list never exposes certificate data, so leave the pfx/pem blobs in the database
+        var websites = await Services.Website().GetAllWithoutCertificateData();
 
-        return Ok(websites.SelectAsync(e => e.ToWeb(Services)));
+        var lookups = new ApiLookups(Services);
+        return Ok(websites.SelectAsync(e => e.ToWeb(Services, lookups)));
       }
       catch (Exception e)
       {
