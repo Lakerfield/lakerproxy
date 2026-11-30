@@ -106,7 +106,12 @@ namespace LakerProxy.ProxyApp.Controllers
           //CreatedAt = 
         };
 
+        // a new website without servers belongs to the server that received the request
+        if (website.Servers.Count == 0)
+          website.Servers.Add(Program.Server.Id);
+
         website.AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount);
+        await ApplyDefaultAcmeAccount(website);
 
         await Services.Website().Save(website, Context.Empty);
 
@@ -118,6 +123,23 @@ namespace LakerProxy.ProxyApp.Controllers
       {
         return e.ToActionResult();
       }
+    }
+
+    /// <summary>
+    /// A website without an acme account uses the account of its primary (first) server.
+    /// </summary>
+    private async Task ApplyDefaultAcmeAccount(Entity website)
+    {
+      if (!ShortGuid.IsEmpty(website.AcmeAccount))
+        return;
+
+      var primaryServerId = website.Servers.FirstOrDefault();
+      if (ShortGuid.IsEmpty(primaryServerId))
+        return;
+
+      var server = await Services.Server().GetById(primaryServerId);
+      if (server != null && !ShortGuid.IsEmpty(server.AcmeAccount))
+        website.AcmeAccount = server.AcmeAccount;
     }
 
     private IEnumerable<string> TestFilterAcl(IEnumerable<string> acls)
@@ -209,6 +231,7 @@ namespace LakerProxy.ProxyApp.Controllers
         website.FilterAcl = TestFilterAcl(value.FilterAcl).ToList();
         website.FilterDestination = value.FilterDestination;
         website.AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount);
+        await ApplyDefaultAcmeAccount(website);
         website.MaxRequestBodySize = WebsiteConvert.ConvertToMaxRequestBodySize(value.MaxRequestBodySize);
         website.MaxWebsiteDataSize = WebsiteConvert.ConvertToMaxWebsiteDataSize(value.MaxWebsiteDataSize);
         website.Comments = value.Comments;
