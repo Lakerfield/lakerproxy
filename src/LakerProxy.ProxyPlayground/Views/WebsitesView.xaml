@@ -26,6 +26,7 @@
       <Button x:Name="CheckDns" Style="{StaticResource IconButton}" Content="{StaticResource Icon.GlobeSearch}" ToolTip="Check DNS of all hostnames (no cache); with multiple rows selected only those" Margin="8,0,0,0" />
 
       <ToggleButton IsChecked="{Binding ShowAcmeLog}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentBulletList}" ToolTip="Show live acme log" Margin="8,0,0,0" />
+      <ToggleButton IsChecked="{Binding ShowTraffic}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Pulse}" ToolTip="Show live traffic per website (polls the server once per second while on)" />
 
       <TextBlock Text="Hostname" VerticalAlignment="Center" Margin="16,0,4,0" />
       <TextBox Text="{Binding HostnameFilter, UpdateSourceTrigger=PropertyChanged}"
@@ -40,6 +41,7 @@
       <Button x:Name="ClearFilters" Content="x" ToolTip="Clear filters" Width="24" Margin="4,0,0,0" />
 
       <TextBlock Text="{Binding FilterSummary}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="DimGray" />
+      <TextBlock Text="{Binding TrafficSummary}" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="DimGray" />
 
     </StackPanel>
 
@@ -64,6 +66,11 @@
           <Setter Property="ToolTip" Value="Right click to copy the hostname" />
           <EventSetter Event="MouseRightButtonUp" Handler="HostnameCellMouseRightButtonUp" />
         </Style>
+        <!-- live traffic columns: right aligned, totals since server start in the tooltip -->
+        <Style x:Key="TrafficCell" TargetType="DataGridCell">
+          <Setter Property="HorizontalAlignment" Value="Right" />
+          <Setter Property="ToolTip" Value="{Binding TrafficToolTip}" />
+        </Style>
       </DataGrid.Resources>
 
       <DataGrid.Columns>
@@ -77,6 +84,14 @@
         </DataGridTemplateColumn>
         <DataGridComboBoxColumn IsReadOnly="True" Header="Kind" SelectedValueBinding="{Binding Entity.Kind, Converter={StaticResource EnumListWebsiteKind}}" ItemsSource="{StaticResource EnumListWebsiteKind}" />
         <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}"/>
+
+        <!-- filled while the traffic toggle is on; sort on the numeric values behind the text -->
+        <DataGridTextColumn IsReadOnly="True" Header="Act" Binding="{Binding TrafficActive}" SortMemberPath="Traffic.ActiveRequests" CellStyle="{StaticResource TrafficCell}" />
+        <DataGridTextColumn IsReadOnly="True" Header="WS" Binding="{Binding TrafficWebSockets}" SortMemberPath="Traffic.ActiveWebSockets" CellStyle="{StaticResource TrafficCell}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Req/s" Binding="{Binding TrafficRequestsPerSecond}" SortMemberPath="RequestsPerSecond" CellStyle="{StaticResource TrafficCell}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Conn" Binding="{Binding TrafficConnections}" SortMemberPath="Traffic.ActiveConnections" CellStyle="{StaticResource TrafficCell}" />
+        <DataGridTextColumn IsReadOnly="True" Header="In" Binding="{Binding TrafficInPerSecond}" SortMemberPath="BytesInPerSecond" CellStyle="{StaticResource TrafficCell}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Out" Binding="{Binding TrafficOutPerSecond}" SortMemberPath="BytesOutPerSecond" CellStyle="{StaticResource TrafficCell}" />
         <DataGridComboBoxColumn IsReadOnly="True" Header="Certificate scope" SelectedValueBinding="{Binding Entity.Scope, Converter={StaticResource EnumListCertificateScope}}" ItemsSource="{StaticResource EnumListCertificateScope}" />
         <DataGridTextColumn IsReadOnly="True" Header="CertificateInfo" Binding="{Binding CertificateInfo}">
           <DataGridTextColumn.CellStyle>

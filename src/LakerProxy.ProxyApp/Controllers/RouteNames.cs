@@ -35,6 +35,8 @@ namespace LakerProxy.ProxyApp.Controllers
     public const string WebsitePutById = nameof(WebsitePutById);
     public const string WebsiteDelete = nameof(WebsiteDelete);
 
+    public const string TrafficGet = nameof(TrafficGet);
+
     public const string Obsolete = nameof(Obsolete);
   }
 }

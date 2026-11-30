@@ -18,6 +18,7 @@ using LakerProxy.ProxyApp.Providers;
 using LakerProxy.ProxyApp.Routing.Constraints;
 using LakerProxy.ProxyApp.Security;
 using LakerProxy.ProxyApp.Yarp;
+using Yarp.Telemetry.Consumption;
 
 namespace LakerProxy.ProxyApp
 {
@@ -143,6 +144,10 @@ namespace LakerProxy.ProxyApp
 
       services.AddHttpContextAccessor();
       services.AddSingleton<SuperAwesomeFileProvider>();
+
+      // bytes in/out per website for the traffic counters (TrafficStats itself is
+      // registered next to the WebsiteSelector, the TLS callback counts connections there)
+      services.AddTelemetryConsumer<TrafficTelemetryConsumer>();
 
       services.AddSingleton<BackgroundServices.LetsEncryptTrigger>();
       if (Program.Server.Services.HasFlag(ServerServices.Proxy))

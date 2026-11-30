@@ -30,13 +30,16 @@ namespace LakerProxy.ProxyApp.Yarp
 
     public static IWebHostBuilder AddWebsiteSelector(this IWebHostBuilder builder)
     {
-      return builder.ConfigureServices(s => s.AddSingleton<WebsiteSelector>());
+      return builder.ConfigureServices(s => s
+        .AddSingleton<TrafficStats>()
+        .AddSingleton<WebsiteSelector>());
     }
 
     public static IApplicationBuilder UseWebsiteSelector(this IApplicationBuilder builder)
     {
       return builder
         .UseMiddleware<WebsiteContextSelectMiddleware>()
+        .UseWebsiteTraffic()
         .UseAcmeServerCertificate()
         .MapWhen(context =>
         {
@@ -183,6 +186,7 @@ namespace LakerProxy.ProxyApp.Yarp
   public class WebsiteSelector : IDisposable
   {
     private readonly AppServices _services;
+    private readonly TrafficStats _traffic;
 
     private List<WebsiteWithCertificate> _allWebsites;
     private List<WebsiteWithCertificate> _wildcardWebsites;
@@ -190,9 +194,10 @@ namespace LakerProxy.ProxyApp.Yarp
     private ReaderWriterLockSlim _websitesLock;
     private TaskCompletionSource<bool> _websitesLoaded;
 
-    public WebsiteSelector(AppServices services)
+    public WebsiteSelector(AppServices services, TrafficStats traffic)
     {
       _services = services;
+      _traffic = traffic;
       _allWebsites = new List<WebsiteWithCertificate>();
       _wildcardWebsites = new List<WebsiteWithCertificate>();
       _wwwWebsites = new Dictionary<string, WebsiteWithCertificate>();
@@ -384,6 +389,12 @@ namespace LakerProxy.ProxyApp.Yarp
       }
 
       Console.WriteLine($"ACCEPT:     {context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
+
+      // count the TLS connection on the website chosen by SNI; the closed token fires
+      // whether the handshake completes or not, so the counter always comes back down
+      var connectionCounters = _traffic.For(websiteContext.Website.Id);
+      connectionCounters.ConnectionOpened();
+      context.Connection.ConnectionClosed.Register(static state => ((TrafficCounters)state!).ConnectionClosed(), connectionCounters);
 
       // Custom implementation to support full cert chain (unedited by .net) ivm letsencrypt dual root certs for android
       // https://github.com/dotnet/aspnetcore/issues/21513#issuecomment-914370034

@@ -1,7 +1,10 @@
+using System;
 using System.Linq;
 using Caliburn.Micro;
+using LakerProxy.ProxyPlayground.Tools;
 using LakerProxy.ProxyPlayground.Tools.DnsCheck;
 using LakerProxy.WebApi;
+using LakerProxy.WebApi.Models;
 using Entity = LakerProxy.WebApi.Models.Website;
 
 namespace LakerProxy.ProxyPlayground.ViewModels
@@ -98,6 +101,62 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     public string DnsV4ToolTip => DnsV4?.ToolTipText;
     public string DnsV6Info => DnsV6?.ShortText ?? "";
     public string DnsV6ToolTip => DnsV6?.ToolTipText;
+
+
+    // live traffic counters of the connected server, filled by WebsitesViewModel while
+    // ShowTraffic is on; null when off. Rates come from the previous snapshot.
+    private WebsiteTraffic _traffic;
+    private DateTime _trafficTimestamp;
+
+    public WebsiteTraffic Traffic => _traffic;
+    public double RequestsPerSecond { get; private set; }
+    public double BytesInPerSecond { get; private set; }
+    public double BytesOutPerSecond { get; private set; }
+
+    public string TrafficActive => _traffic == null ? "" : _traffic.ActiveRequests.ToString();
+    public string TrafficWebSockets => _traffic == null ? "" : _traffic.ActiveWebSockets.ToString();
+    public string TrafficConnections => _traffic == null ? "" : _traffic.ActiveConnections.ToString();
+    public string TrafficRequestsPerSecond => _traffic == null ? "" : RequestsPerSecond.ToString("0.0");
+    public string TrafficInPerSecond => _traffic == null ? "" : ByteFormat.Format(BytesInPerSecond) + "/s";
+    public string TrafficOutPerSecond => _traffic == null ? "" : ByteFormat.Format(BytesOutPerSecond) + "/s";
+
+    public string TrafficToolTip => _traffic == null
+      ? null
+      : $"Since server start: {_traffic.TotalRequests} requests, {_traffic.TotalWebSockets} websockets, {_traffic.TotalConnections} tls connections, {ByteFormat.Format(_traffic.BytesIn)} in, {ByteFormat.Format(_traffic.BytesOut)} out";
+
+    public void UpdateTraffic(WebsiteTraffic traffic, DateTime timestamp)
+    {
+      RequestsPerSecond = 0;
+      BytesInPerSecond = 0;
+      BytesOutPerSecond = 0;
+
+      if (traffic != null && _traffic != null)
+      {
+        var seconds = (timestamp - _trafficTimestamp).TotalSeconds;
+        if (seconds > 0)
+        {
+          // totals reset when the server restarts, never show a negative rate
+          RequestsPerSecond = Math.Max(0, (traffic.TotalRequests + traffic.TotalWebSockets - _traffic.TotalRequests - _traffic.TotalWebSockets) / seconds);
+          BytesInPerSecond = Math.Max(0, (traffic.BytesIn - _traffic.BytesIn) / seconds);
+          BytesOutPerSecond = Math.Max(0, (traffic.BytesOut - _traffic.BytesOut) / seconds);
+        }
+      }
+
+      _traffic = traffic;
+      _trafficTimestamp = timestamp;
+
+      NotifyOfPropertyChange(() => Traffic);
+      NotifyOfPropertyChange(() => RequestsPerSecond);
+      NotifyOfPropertyChange(() => BytesInPerSecond);
+      NotifyOfPropertyChange(() => BytesOutPerSecond);
+      NotifyOfPropertyChange(() => TrafficActive);
+      NotifyOfPropertyChange(() => TrafficWebSockets);
+      NotifyOfPropertyChange(() => TrafficConnections);
+      NotifyOfPropertyChange(() => TrafficRequestsPerSecond);
+      NotifyOfPropertyChange(() => TrafficInPerSecond);
+      NotifyOfPropertyChange(() => TrafficOutPerSecond);
+      NotifyOfPropertyChange(() => TrafficToolTip);
+    }
 
     public string CertificateInfo
     {

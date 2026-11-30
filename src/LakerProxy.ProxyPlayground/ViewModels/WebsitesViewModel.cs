@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Data;
 using Caliburn.Micro;
 using LakerProxy.WebApi;
+using LakerProxy.WebApi.Models;
 using LakerProxy.ProxyPlayground.Settings;
 using LakerProxy.ProxyPlayground.Tools;
 using LakerProxy.ProxyPlayground.Tools.DnsCheck;
@@ -664,11 +665,123 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
 
 
+    // live traffic counters: polled once per second while the toggle is on and the tab
+    // is the active one; the server keeps them in memory, so a poll is a few hundred bytes
+    private static readonly TimeSpan TrafficInterval = TimeSpan.FromSeconds(1);
+    private CancellationTokenSource _trafficCts;
+
+    private bool _showTraffic;
+    public bool ShowTraffic
+    {
+      get { return _showTraffic; }
+      set
+      {
+        if (Equals(value, _showTraffic)) return;
+        _showTraffic = value;
+        NotifyOfPropertyChange();
+
+        if (value)
+        {
+          _trafficCts = new CancellationTokenSource();
+          var ct = _trafficCts.Token;
+          _ = Task.Run(() => TrafficLoop(ct), ct);
+        }
+        else
+        {
+          _trafficCts?.Cancel();
+          _trafficCts = null;
+          foreach (var vm in Entities)
+            vm.UpdateTraffic(null, DateTime.MinValue);
+          TrafficSummary = "";
+        }
+      }
+    }
+
+    private string _trafficSummary = "";
+    public string TrafficSummary
+    {
+      get { return _trafficSummary; }
+      set
+      {
+        if (Equals(value, _trafficSummary)) return;
+        _trafficSummary = value;
+        NotifyOfPropertyChange();
+      }
+    }
+
+    private async Task TrafficLoop(CancellationToken ct)
+    {
+      ServerTraffic previous = null;
+      while (!ct.IsCancellationRequested)
+      {
+        try
+        {
+          if (IsActive)
+          {
+            var traffic = await Client.TrafficGet();
+            var byId = traffic.Websites.ToDictionary(t => t.WebsiteId);
+            var summary = TrafficSummaryText(traffic, previous);
+            previous = traffic;
+
+            OnUIThread(() =>
+            {
+              foreach (var vm in Entities)
+              {
+                // websites without traffic since the server started are not in the snapshot
+                if (!byId.TryGetValue(vm.Entity.Id, out var websiteTraffic))
+                  websiteTraffic = new WebsiteTraffic() { WebsiteId = vm.Entity.Id };
+                vm.UpdateTraffic(websiteTraffic, traffic.Timestamp);
+              }
+              TrafficSummary = summary;
+            });
+          }
+
+          await Task.Delay(TrafficInterval, ct);
+        }
+        catch (OperationCanceledException)
+        {
+          break;
+        }
+        catch (Exception exception)
+        {
+          TrafficSummary = $"traffic: {exception.Message}";
+          previous = null;
+          try
+          {
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+          }
+          catch (OperationCanceledException)
+          {
+            break;
+          }
+        }
+      }
+    }
+
+    private static string TrafficSummaryText(ServerTraffic traffic, ServerTraffic previous)
+    {
+      long Sum(ServerTraffic t, Func<WebsiteTraffic, long> value) => t.Websites.Sum(value) + value(t.Unknown);
+
+      var seconds = previous == null ? 0 : (traffic.Timestamp - previous.Timestamp).TotalSeconds;
+      double Rate(Func<WebsiteTraffic, long> value) => seconds <= 0 ? 0 : Math.Max(0, (Sum(traffic, value) - Sum(previous, value)) / seconds);
+
+      var requestsPerSecond = Rate(t => t.TotalRequests + t.TotalWebSockets);
+      var unknown = traffic.Unknown;
+      var unknownPerSecond = seconds <= 0 || previous == null ? 0 : Math.Max(0, (unknown.TotalRequests - previous.Unknown.TotalRequests) / seconds);
+
+      return $"proxy: {Sum(traffic, t => t.ActiveRequests)} active, {Sum(traffic, t => t.ActiveWebSockets)} ws, {Sum(traffic, t => t.ActiveConnections)} conn, " +
+             $"{requestsPerSecond:0.0} req/s, {ByteFormat.Format(Rate(t => t.BytesIn))}/s in, {ByteFormat.Format(Rate(t => t.BytesOut))}/s out" +
+             $"  |  no website: {unknown.ActiveRequests} active, {unknownPerSecond:0.0} req/s, {unknown.TotalRequests} total" +
+             $"  |  since {traffic.StartedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
+    }
+
+
     protected override async Task OnDeactivateAsync(bool close, CancellationToken cancellationToken)
     {
       if (close)
       {
         _dnsCts?.Cancel();
+        _trafficCts?.Cancel();
         _filterSubscription.Dispose();
       }
       if (close && AcmeLogs != null)

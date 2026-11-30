@@ -201,6 +201,20 @@ namespace LakerProxy.WebApi
 
     #region Server
 
+    /// <summary>
+    /// Snapshot of the live traffic counters of the connected server. Cheap enough to poll
+    /// every second while a view shows them.
+    /// </summary>
+    public async Task<ServerTraffic> TrafficGet()
+    {
+      var request = CreateRequest(HttpMethod.Get, "/api/v1/traffic");
+
+      var response = await _httpClient.SendAsync(request);
+      response.EnsureSuccessStatusCode();
+      var result = await response.Content.ReadFromJsonAsync<ServerTraffic>(_jsonSerializerOptions);
+      return result;
+    }
+
     public async Task<IReadOnlyCollection<Server>> ServerGet()
     {
       var request = CreateRequest(HttpMethod.Get, "/api/v1/server");
