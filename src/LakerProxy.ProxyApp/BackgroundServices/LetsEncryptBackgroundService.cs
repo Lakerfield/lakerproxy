@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,19 +58,31 @@ namespace LakerProxy.ProxyApp.BackgroundServices
         if (_letsEncryptTrigger.Token.IsCancellationRequested)
           _letsEncryptTrigger.Reset();
         
+        // re-read the server document every round so pausing/resuming in the manager
+        // works without a restart
+        var server = await _services.Server().GetById(Program.Server.Id) ?? Program.Server;
+        var paused = server.CertificateRenewalPaused;
+
         var allWebsites = await _services.Website().GetAll();
         var websites = allWebsites.Where(w =>
           w.Scope is CertificateScope.SingleDomain or CertificateScope.Wildcard or CertificateScope.WildcardWithApex or CertificateScope.DomainWithWww &&
           w.PrimaryServer == Program.Server.Id &&
           !string.Equals(w.Hostname, "localhost", StringComparison.OrdinalIgnoreCase)).ToArray();
-        await WriteLog("", "", $"certificate check started for {websites.Length} of {allWebsites.Count}");
+        await WriteLog("", "", $"certificate check started for {websites.Length} of {allWebsites.Count}{(paused ? " (automatic renewal paused, only force renew)" : "")}");
         allWebsites.Clear();
 
+        var waitingForForceRenew = new List<string>();
         foreach (var website in websites)
         {
           var activeCertificate = website.GetActiveCertificate();
           if (!MustBeUpdated(website, activeCertificate, isFirstRun))
             continue;
+
+          if (paused && !website.ForceRenew)
+          {
+            waitingForForceRenew.Add(website.Hostname);
+            continue;
+          }
 
           _logger.LogWarning($"{nameof(LetsEncryptBackgroundService)} {website.Hostname} certificate must be renewed.");
           if (activeCertificate == null)
@@ -94,6 +107,13 @@ namespace LakerProxy.ProxyApp.BackgroundServices
             _logger.LogError(e, $"{nameof(LetsEncryptBackgroundService)} exception while renewing {website.Hostname}.");
             await WriteLog(website.Hostname, "E", e.Message);
           }
+        }
+
+        if (waitingForForceRenew.Count > 0)
+        {
+          var list = string.Join(", ", waitingForForceRenew);
+          _logger.LogWarning($"{nameof(LetsEncryptBackgroundService)} automatic renewal is paused, {waitingForForceRenew.Count} website(s) waiting for force renew: {list}");
+          await WriteLog("", "P", $"automatic renewal paused, {waitingForForceRenew.Count} website(s) waiting for force renew: {list}");
         }
 
         await WriteLog("", "", "certificate check completed");

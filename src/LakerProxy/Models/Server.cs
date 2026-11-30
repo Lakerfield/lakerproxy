@@ -15,6 +15,13 @@ namespace LakerProxy.Models
     public ShortGuid AcmeAccount { get; set; }
     public ServerServices Services { get; set; }
 
+    /// <summary>
+    /// While set, the LetsEncrypt service only renews websites with ForceRenew set and
+    /// reports the websites it would otherwise have renewed. Used to migrate websites
+    /// to the acme dns-01 delegation one at a time.
+    /// </summary>
+    public bool CertificateRenewalPaused { get; set; }
+
     public string Comments { get; set; }
 
     private List<CertificateData> _certificates;

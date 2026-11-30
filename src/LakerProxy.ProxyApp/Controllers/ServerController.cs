@@ -89,6 +89,7 @@ namespace LakerProxy.ProxyApp.Controllers
           AcmeChallengeZone = value.AcmeChallengeZone,
           Services = (ServerServices)value.Services,
           AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount),
+          CertificateRenewalPaused = value.CertificateRenewalPaused,
           Comments = value.Comments,
           CreatedAt = DateTime.Now,
         };
@@ -125,6 +126,7 @@ namespace LakerProxy.ProxyApp.Controllers
         server.AcmeChallengeZone = value.AcmeChallengeZone;
         server.Services = (ServerServices)value.Services;
         server.AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount);
+        server.CertificateRenewalPaused = value.CertificateRenewalPaused;
         server.Comments = value.Comments;
 
         await Services.Server().Save(server, dbContext);

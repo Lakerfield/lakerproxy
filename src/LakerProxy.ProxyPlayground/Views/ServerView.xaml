@@ -22,6 +22,10 @@
       <CheckBox IsChecked="{Binding ServiceProxy}" Content="Proxy" Margin="0,4,0,0" />
       <CheckBox IsChecked="{Binding ServiceLetsEncrypt}" Content="LetsEncrypt" Margin="0,4,0,0" />
 
+      <CheckBox IsChecked="{Binding Entity.CertificateRenewalPaused}" Margin="0,8,0,0">Pause automatic certificate renewal</CheckBox>
+      <TextBlock Text="While paused only websites with 'Force renew certificate' checked are renewed; the acme log lists the websites that are waiting."
+                 TextWrapping="Wrap" Foreground="DimGray" MaxWidth="340" />
+
       <TextBlock Text="AcmeChallengeZone" Margin="0,8,0,0" />
       <TextBox Text="{Binding Entity.AcmeChallengeZone}"></TextBox>
 

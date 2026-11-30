@@ -15,6 +15,11 @@ namespace LakerProxy.WebApi.Models
     /// </summary>
     public string AcmeAccount { get; set; } = "";
 
+    /// <summary>
+    /// Only websites with ForceRenew are renewed while this is set.
+    /// </summary>
+    public bool CertificateRenewalPaused { get; set; }
+
     public string Comments { get; set; } = "";
 
 

@@ -181,6 +181,9 @@ namespace LakerProxy.ProxyApp
 
       if (server.Services.HasFlag(ServerServices.LetsEncrypt) && string.IsNullOrWhiteSpace(server.AcmeChallengeZone))
         logger.LogWarning("server {Name} has the LetsEncrypt service enabled but no AcmeChallengeZone: certificate renewal is NOT running. Set the zone (for example acme.{Hostname}) in the manager's Servers tab and restart.", server.Name, server.Hostname);
+
+      if (server.CertificateRenewalPaused)
+        logger.LogWarning("server {Name} has automatic certificate renewal paused: only websites with 'force renew' are renewed. Uncheck it in the manager's Servers tab when the migration is done.", server.Name);
     }
 
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.

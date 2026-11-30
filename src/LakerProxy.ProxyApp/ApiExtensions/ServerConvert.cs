@@ -22,6 +22,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         Hostname = entity.Hostname ?? "",
         AcmeChallengeZone = entity.AcmeChallengeZone ?? "",
         Services = (LakerProxy.WebApi.ServerServices)entity.Services,
+        CertificateRenewalPaused = entity.CertificateRenewalPaused,
         Comments = entity.Comments ?? "",
       };
 
