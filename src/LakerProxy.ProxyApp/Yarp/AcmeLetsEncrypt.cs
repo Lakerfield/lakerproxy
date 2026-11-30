@@ -60,6 +60,22 @@ namespace LakerProxy.ProxyApp.Yarp
       }
 
       var acmeClient = await GetInitializedClient(account);
+
+      if (string.IsNullOrWhiteSpace(account.AccountUrl))
+      {
+        // the previous version only stored the key; the acme server returns the existing
+        // account (200 + its url) for a newAccount request signed with a known key
+        await writeLog((hostname, "0", $"Looking up account url of {account.Code} by its key..."));
+        acmeClient.LoadAccountKey(account.Key.FromPem());
+        var existing = await acmeClient.CreateAccountAsync(null, termsOfServiceAgreed: true);
+        if (string.IsNullOrWhiteSpace(existing.Url))
+          throw new Exception($"Acme server returned no account url for the key of account {account.Code}");
+
+        await writeLog((hostname, "0", $"Account url: {existing.Url}"));
+        account.AccountUrl = existing.Url;
+        await _provider.SetAccount(account, _context);
+      }
+
       await acmeClient.LoadAccountAsync(account.AccountUrl, account.Key.FromPem());
 
       var hostnames = GetHostnamesForScope(hostname, website.Scope);
