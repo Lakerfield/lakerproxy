@@ -27,6 +27,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class WebsitesViewModel : BaseTabViewModel<ProxyServer>
   {
+    public override string IconKey => "Icon.Globe";
+
     public override string DisplayName
     {
       get { return $"Websites on {Settings.Omschrijving}"; }

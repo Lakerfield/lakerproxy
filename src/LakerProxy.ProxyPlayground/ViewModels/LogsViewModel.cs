@@ -14,6 +14,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class LogsViewModel : BaseTabViewModel<ProxyServer>
   {
+    public override string IconKey => "Icon.TextBulletListSquare";
+
     private const int MaxEntries = 2000;
     private const int StreamHistory = 100;
 

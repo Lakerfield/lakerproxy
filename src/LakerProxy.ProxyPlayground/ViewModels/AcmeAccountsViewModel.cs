@@ -12,6 +12,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class AcmeAccountsViewModel : BaseTabViewModel<ProxyServer>
   {
+    public override string IconKey => "Icon.Key";
+
     public override string DisplayName
     {
       get { return $"Acme accounts on {Settings.Omschrijving}"; }

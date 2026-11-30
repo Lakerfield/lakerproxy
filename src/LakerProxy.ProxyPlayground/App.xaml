@@ -18,6 +18,7 @@
           <converters:DomainExtensionFillConverter x:Key="DomainExtensionFillConverter" />
           <converters:ListOfStringsToTextConverter x:Key="ListOfStringsToTextConverter" />
           <converters:NotEqualToVisibilityConverter x:Key="NotEqualToVisibilityConverter" />
+          <converters:ResourceKeyConverter x:Key="ResourceKeyConverter" />
           <converters:StringsToCommaStringConverter x:Key="StringsToCommaStringConverter" />
           <converters:StringsToMultiLineConverter x:Key="StringsToMultiLineConverter" />
           <converters:StringToCommaStringConverter x:Key="StringToCommaStringConverter" />

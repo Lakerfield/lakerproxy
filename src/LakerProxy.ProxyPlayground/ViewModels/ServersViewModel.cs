@@ -12,6 +12,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class ServersViewModel : BaseTabViewModel<ProxyServer>
   {
+    public override string IconKey => "Icon.Server";
+
     public override string DisplayName
     {
       get { return $"Servers on {Settings.Omschrijving}"; }

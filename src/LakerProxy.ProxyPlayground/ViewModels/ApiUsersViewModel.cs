@@ -14,6 +14,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class ApiUsersViewModel : BaseTabViewModel<ProxyServer>
   {
+    public override string IconKey => "Icon.People";
+
     public override string DisplayName
     {
       get { return $"Users on {Settings.Omschrijving}"; }

@@ -5,6 +5,12 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class TabBaseViewModel : Screen
   {
+    /// <summary>
+    /// Resource key of the Geometry (Resources/Icons.xaml) shown in the tab header,
+    /// the same icon as the toolbar button that opens the tab. Null = no icon.
+    /// </summary>
+    public virtual string IconKey => null;
+
     private bool _formEnabled = true;
     public bool FormEnabled
     {

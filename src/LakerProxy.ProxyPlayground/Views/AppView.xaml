@@ -38,7 +38,9 @@
       <TabControl.ItemTemplate>
         <DataTemplate>
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding DisplayName}" />
+            <!-- same icon as the toolbar button that opened the tab, scaled down from 24px -->
+            <Path Data="{Binding IconKey, Converter={StaticResource ResourceKeyConverter}}" Width="14" Height="14" Stretch="Uniform" Fill="#FF333333" VerticalAlignment="Center" Margin="0,0,5,0" />
+            <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" />
             <!--<TextBlock Text="{Binding PartijenCount, StringFormat='{} ({0})'}"></TextBlock>-->
             <Button Style="{StaticResource TabCloseButton}" Margin="8,0,0,0" Content="X" cal:Message.Attach="CloseItem($dataContext)" />
           </StackPanel>
