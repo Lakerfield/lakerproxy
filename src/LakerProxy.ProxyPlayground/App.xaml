@@ -14,8 +14,10 @@
           <converters:BooleanToRedBackgroundConverter x:Key="BooleanToRedBackgroundConverter" />
           <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
           <converters:CertificateToTextColorConverter x:Key="CertificateToTextColorConverter" />
+          <converters:CountConverter x:Key="CountConverter" />
           <converters:DnsCheckToTextColorConverter x:Key="DnsCheckToTextColorConverter" />
           <converters:DomainExtensionFillConverter x:Key="DomainExtensionFillConverter" />
+          <converters:FirstLineConverter x:Key="FirstLineConverter" />
           <converters:ListOfStringsToTextConverter x:Key="ListOfStringsToTextConverter" />
           <converters:NotEqualToVisibilityConverter x:Key="NotEqualToVisibilityConverter" />
           <converters:ResourceKeyConverter x:Key="ResourceKeyConverter" />
