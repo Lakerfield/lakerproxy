@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Lakerfield;
+using Lakerfield.Acme;
 using Lakerfield.Runtime;
-using LakerProxy.Service;
+using LakerProxy.Models;
 
 namespace LakerProxy.ProxyApp.ApiExtensions
 {
@@ -16,7 +17,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
   public sealed class ApiLookups
   {
     private readonly AppServices _services;
-    private Dictionary<ShortGuid, string>? _serverNames;
+    private Dictionary<ShortGuid, Server>? _servers;
     private Dictionary<ShortGuid, string>? _acmeAccountCodes;
 
     public ApiLookups(AppServices services)
@@ -24,16 +25,34 @@ namespace LakerProxy.ProxyApp.ApiExtensions
       _services = services;
     }
 
-    public async ValueTask<string> ServerName(ShortGuid id)
+    public async ValueTask<Server?> Server(ShortGuid id)
     {
       if (ShortGuid.IsEmpty(id))
+        return null;
+
+      _servers ??= (await _services.Server().GetAll())
+        .GroupBy(s => s.Id)
+        .ToDictionary(g => g.Key, g => g.First());
+
+      return _servers.GetValueOrDefault(id);
+    }
+
+    public async ValueTask<string> ServerName(ShortGuid id)
+    {
+      return (await Server(id))?.Name ?? "";
+    }
+
+    /// <summary>
+    /// The dns-01 delegation target for a hostname on the given server, for example
+    /// shop-example-com.acme.proxy1.example.com. Empty when the server is unknown or has no zone.
+    /// </summary>
+    public async ValueTask<string> AcmeChallengeLabel(ShortGuid serverId, string hostname)
+    {
+      var zone = (await Server(serverId))?.AcmeChallengeZone?.Trim('.');
+      if (string.IsNullOrWhiteSpace(zone) || string.IsNullOrWhiteSpace(hostname))
         return "";
 
-      _serverNames ??= (await _services.Server().GetAll())
-        .GroupBy(s => s.Id)
-        .ToDictionary(g => g.Key, g => g.First().Name ?? "");
-
-      return _serverNames.GetValueOrDefault(id, "");
+      return $"{AcmeDnsNameHelper.DomainToPrefix(hostname)}.{zone}";
     }
 
     public async ValueTask<string> AcmeAccountCode(ShortGuid id)

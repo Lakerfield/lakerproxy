@@ -25,7 +25,6 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         Id = entity.Id,
         Hostname = entity.Hostname,
         ForceRenew = entity.ForceRenew,
-        AcmeChallengeLabel = entity.AcmeChallengeLabel ?? "",
         Scope = (LakerProxy.WebApi.CertificateScope)entity.Scope,
         Kind = (LakerProxy.WebApi.WebsiteKind)entity.Kind,
         Destination = entity.Destination,
@@ -47,6 +46,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
       }
 
       result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);
+      result.AcmeChallengeLabel = await lookups.AcmeChallengeLabel(entity.PrimaryServer, entity.Hostname);
 
       result.MaxRequestBodySize = ConvertToMaxRequestBodySizeString(entity.MaxRequestBodySize);
       result.MaxWebsiteDataSize = ConvertToMaxWebsiteDataSizeString(entity.MaxWebsiteDataSize);

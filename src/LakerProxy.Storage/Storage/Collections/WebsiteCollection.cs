@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Lakerfield;
-using Lakerfield.Acme;
 using Lakerfield.Runtime;
 using Lakerfield.Settings;
 using Lakerfield.Storage;
@@ -74,10 +73,6 @@ namespace LakerProxy.Storage.Collections
     {
       entity.Hostname = entity.Hostname.ToLower().Trim();
       entity.PrimaryServer = entity.Servers.FirstOrDefault();
-
-      var server = await Services.Server().GetById(entity.PrimaryServer);
-      if (server != null)
-        entity.AcmeChallengeLabel = $"{AcmeDnsNameHelper.DomainToPrefix(entity.Hostname)}.{server.AcmeChallengeZone.Trim('.')}";
 
       await Collection.Save(entity, context, transaction);
     }

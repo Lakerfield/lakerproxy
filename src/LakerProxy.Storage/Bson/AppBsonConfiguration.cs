@@ -44,6 +44,9 @@ namespace LakerProxy.Bson
       BsonClassMap.RegisterClassMap<Website>(cm =>
       {
         AutoMapAndShortGuidId(cm);
+        // older documents still carry the removed AcmeChallengeLabel field (it is now derived
+        // in the api from hostname and server zone); drop it on the next save instead of failing
+        cm.SetIgnoreExtraElements(true);
 
         cm.GetMemberMap(c => c.MaxRequestBodySize)
           .SetDefaultValue(0L);

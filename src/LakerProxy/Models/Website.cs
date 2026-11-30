@@ -28,8 +28,6 @@ namespace LakerProxy.Models
       set => _servers = value;
     }
 
-    public string AcmeChallengeLabel { get; set; } = "";
-
     public FilterKind Filter { get; set; } = FilterKind.None;
 
     private List<string>? _filterAcl;
