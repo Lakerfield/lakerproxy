@@ -1,5 +1,6 @@
 using System;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using Lakerfield;
@@ -51,6 +52,13 @@ namespace LakerProxy.ProxyApp.Yarp
       var hostname = website.Hostname;
 
       var account = await GetAccount();
+      if (TryConvertLegacyKey(account.Key, out var pkcs8Key))
+      {
+        await writeLog((hostname, "0", $"Converting account key of {account.Code} from legacy PEM to PKCS#8..."));
+        account.Key = pkcs8Key;
+        await _provider.SetAccount(account, _context);
+      }
+
       var acmeClient = await GetInitializedClient(account);
       await acmeClient.LoadAccountAsync(account.AccountUrl, account.Key.FromPem());
 
@@ -278,6 +286,36 @@ namespace LakerProxy.ProxyApp.Yarp
       //}
     }
 
+
+    /// <summary>
+    /// Account keys written by the previous (Certes based) version are SEC1 "EC PRIVATE KEY" or
+    /// PKCS#1 "RSA PRIVATE KEY" PEM blocks; Lakerfield.Acme only reads PKCS#8 "PRIVATE KEY".
+    /// Returns true with the re-encoded key when a conversion was needed.
+    /// </summary>
+    internal static bool TryConvertLegacyKey(string pem, out string pkcs8Pem)
+    {
+      pkcs8Pem = pem;
+      if (string.IsNullOrWhiteSpace(pem) || pem.Contains("-----BEGIN PRIVATE KEY-----"))
+        return false;
+
+      if (pem.Contains("-----BEGIN EC PRIVATE KEY-----"))
+      {
+        using var ecdsa = ECDsa.Create();
+        ecdsa.ImportFromPem(pem);
+        pkcs8Pem = ecdsa.ExportPkcs8PrivateKeyPem();
+        return true;
+      }
+
+      if (pem.Contains("-----BEGIN RSA PRIVATE KEY-----"))
+      {
+        using var rsa = RSA.Create();
+        rsa.ImportFromPem(pem);
+        pkcs8Pem = rsa.ExportPkcs8PrivateKeyPem();
+        return true;
+      }
+
+      return false;
+    }
 
     private async Task<AcmeAccount> GetAccount()
     {

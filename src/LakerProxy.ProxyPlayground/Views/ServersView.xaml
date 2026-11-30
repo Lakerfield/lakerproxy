@@ -33,6 +33,7 @@
         <DataGridTextColumn IsReadOnly="True" Header="Services" Binding="{Binding Entity.Services}"/>
         <DataGridTextColumn IsReadOnly="True" Header="AcmeChallengeZone" Binding="{Binding Entity.AcmeChallengeZone}"/>
         <DataGridTextColumn IsReadOnly="True" Header="Acme" Binding="{Binding Entity.AcmeAccount}"/>
+        <DataGridCheckBoxColumn IsReadOnly="True" Header="Renewal paused" Binding="{Binding Entity.CertificateRenewalPaused}"/>
         <DataGridTextColumn IsReadOnly="True" Header="Comments" Binding="{Binding Entity.Comments}"/>
         <DataGridTextColumn IsReadOnly="True" Header="Id" Binding="{Binding Entity.Id}" />
       </DataGrid.Columns>
