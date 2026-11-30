@@ -105,7 +105,8 @@ sudo bash setup-ubuntu.sh
   script asks for confirmation.
 - **network** (`/etc/netplan/00-installer-config.yaml`): static IPv4, static IPv6 on the WAN when
   you enter an IPv6 address and gateway (leave the address empty to disable IPv6). The first
-  interface becomes `eth0` (WAN, `/27` when you type a bare address, gateway defaults to the
+  interface becomes `eth0` (WAN, `/24` when you type a bare IPv4 address and `/64` for a bare
+  IPv6 address, gateway defaults to the
   first address of the range, Google DNS). The second becomes `eth1` (LAN, `/24`) with routes to
   the kubernetes clusters; each new route is prefilled with the previous one, so a second range
   to the same next hop is one edit away. Existing routes on the LAN interface are offered for
@@ -178,6 +179,21 @@ For unattended updates add a cron job, for example nightly:
 ```
 0 4 * * * /usr/local/bin/lakerproxy-update >> /var/log/lakerproxy-update.log 2>&1
 ```
+
+### Logs
+
+The server logs to the systemd journal:
+
+```bash
+sudo journalctl -u lakerproxy -f                      # follow live
+sudo journalctl -u lakerproxy -n 200 --no-pager       # last 200 lines
+sudo journalctl -u lakerproxy --since "1 hour ago"    # time window, also --since today
+sudo journalctl -u lakerproxy -p warning              # warnings and errors only
+```
+
+A failed upstream request is one line, `proxy <host><path> -> <destination> failed: <error> <message>`.
+Certificate activity is in the manager's Acme logs tab; the Logs tab shows the server's log
+collection in MongoDB, including the audit log of API changes.
 
 ### DNS records
 

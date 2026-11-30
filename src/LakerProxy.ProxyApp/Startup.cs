@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Yarp.ReverseProxy.Configuration;
 using Lakerfield.Acme;
 using Lakerfield.Runtime;
@@ -166,9 +167,27 @@ namespace LakerProxy.ProxyApp
       }
     }
 
-    // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
-    public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+    /// <summary>
+    /// One line with what this server runs with, plus warnings for the server document
+    /// states that silently disable a feature (seen after upgrading an old database).
+    /// </summary>
+    private static void LogServerConfiguration(ILogger logger)
     {
+      var server = Program.Server;
+      logger.LogInformation("server {Name}: hostname={Hostname} services={Services} acme-zone={AcmeChallengeZone}", server.Name, server.Hostname, server.Services, server.AcmeChallengeZone ?? "");
+
+      if (server.Services == ServerServices.None)
+        logger.LogWarning("server {Name} has no services enabled: neither the proxy nor the certificate renewal runs. Enable them in the manager's Servers tab and restart.", server.Name);
+
+      if (server.Services.HasFlag(ServerServices.LetsEncrypt) && string.IsNullOrWhiteSpace(server.AcmeChallengeZone))
+        logger.LogWarning("server {Name} has the LetsEncrypt service enabled but no AcmeChallengeZone: certificate renewal is NOT running. Set the zone (for example acme.{Hostname}) in the manager's Servers tab and restart.", server.Name, server.Hostname);
+    }
+
+    // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
+    public void Configure(IApplicationBuilder app, IWebHostEnvironment env, ILogger<Startup> logger)
+    {
+      LogServerConfiguration(logger);
+
       if (env.IsDevelopment())
       {
         app.UseDeveloperExceptionPage();
@@ -246,6 +265,8 @@ namespace LakerProxy.ProxyApp
       );
 
       //app.UseRejectWebsocketOverHttp2WhileUnsupported();
+
+      app.UseForwarderErrorLog();
 
       app.UseRouting();
 
