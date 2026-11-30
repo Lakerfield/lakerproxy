@@ -7,7 +7,7 @@
 #             libmsquic for HTTP/3, free port 53 (systemd-resolved stub listener)
 #   network   /etc/netplan/00-installer-config.yaml: static IPv4, static IPv6 on
 #             the WAN when an address is given (otherwise IPv6 off),
-#             eth0 = WAN (/27, Google DNS, gateway = first address of the range),
+#             eth0 = WAN (/24, IPv6 /64, Google DNS, gateway = first address of the range),
 #             eth1 = LAN (/24) with routes to the kubernetes clusters
 #   firewall  ufw: 80/tcp, 443/tcp, 443/udp (HTTP/3), 53/udp (acme dns) for IPv4
 #             and IPv6, 22/tcp only from the management addresses
@@ -24,8 +24,9 @@
 set -euo pipefail
 
 NETPLAN_FILE="/etc/netplan/00-installer-config.yaml"
-WAN_PREFIX_DEFAULT=27
+WAN_PREFIX_DEFAULT=24
 LAN_PREFIX_DEFAULT=24
+WAN6_PREFIX_DEFAULT=64
 DNS_DEFAULT="8.8.8.8 8.8.4.4"
 DNS6_DEFAULT="2001:4860:4860::8888 2001:4860:4860::8844"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -114,8 +115,8 @@ is_cidr() {
   is_ipv4 "${1%/*}" && [[ "${1#*/}" =~ ^[0-9]{1,2}$ && ${1#*/} -le 32 ]]
 }
 v_ipv4()        { is_ipv4 "$1" || { echo "  enter an IPv4 address such as 192.168.1.40"; return 1; }; }
-v_cidr()        { is_cidr "$1" || { echo "  enter address/prefix such as 203.0.113.34/27"; return 1; }; }
-v_cidr_or_bare() { is_cidr "$1" || is_ipv4 "$1" || { echo "  enter address/prefix such as 203.0.113.34/27"; return 1; }; }
+v_cidr()        { is_cidr "$1" || { echo "  enter address/prefix such as 203.0.113.34/24"; return 1; }; }
+v_cidr_or_bare() { is_cidr "$1" || is_ipv4 "$1" || { echo "  enter address/prefix such as 203.0.113.34/24"; return 1; }; }
 # loose IPv6 checks: hex groups and colons, optional embedded IPv4, at least one "::" or 7 colons
 is_ipv6() {
   [[ "$1" =~ ^[0-9A-Fa-f:.]+$ && "$1" == *:*:* && "$1" != *:::* ]] || return 1
@@ -127,7 +128,7 @@ is_ipv6_cidr() {
   is_ipv6 "${1%/*}" && [[ "${1#*/}" =~ ^[0-9]{1,3}$ && ${1#*/} -le 128 ]]
 }
 v_ipv6()          { is_ipv6 "$1" || { echo "  enter an IPv6 address such as 2001:db8:1:2::1"; return 1; }; }
-v_ipv6_cidr_or_empty() { [[ -z "$1" ]] || is_ipv6_cidr "$1" || { echo "  enter address/prefix such as 2001:db8:1:2::34/64, or nothing to disable IPv6"; return 1; }; }
+v_ipv6_or_bare_or_empty() { [[ -z "$1" ]] || is_ipv6_cidr "$1" || is_ipv6 "$1" || { echo "  enter address/prefix such as 2001:db8:1:2::34/64, or nothing to disable IPv6"; return 1; }; }
 v_ip_list() {
   local ip
   [[ -n "$1" ]] || { echo "  at least one address is required"; return 1; }
@@ -315,8 +316,9 @@ setup_network() {
 
   local wan6_cidr wan6_gw="" dns_default="$DNS_DEFAULT"
   current="$(ip -o -6 addr show dev "$wan_if" scope global 2>/dev/null | awk '{print $4; exit}')"
-  ask wan6_cidr "WAN IPv6 address/prefix (empty = IPv6 disabled)" "$current" v_ipv6_cidr_or_empty
+  ask wan6_cidr "WAN IPv6 address/prefix (a bare address gets /$WAN6_PREFIX_DEFAULT, empty = IPv6 disabled)" "$current" v_ipv6_or_bare_or_empty
   if [[ -n "$wan6_cidr" ]]; then
+    [[ "$wan6_cidr" == */* ]] || wan6_cidr="$wan6_cidr/$WAN6_PREFIX_DEFAULT"
     # suggestion: the address with its last group replaced by 1 (2001:db8:1:2::34 -> 2001:db8:1:2::1);
     # the current default route is usually a link-local router address, not useful as static gateway
     local wan6_addr="${wan6_cidr%/*}" suggestion
