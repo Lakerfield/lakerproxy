@@ -9,6 +9,7 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <StackPanel Orientation="Horizontal">
@@ -41,7 +42,6 @@
       <Button x:Name="ClearFilters" Content="x" ToolTip="Clear filters" Width="24" Margin="4,0,0,0" />
 
       <TextBlock Text="{Binding FilterSummary}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="DimGray" />
-      <TextBlock Text="{Binding TrafficSummary}" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="DimGray" />
 
     </StackPanel>
 
@@ -57,6 +57,8 @@
               Sorting="DataGridSorting"
               MouseDoubleClick="ConnectionDataGridMouseDoubleClick">
       <DataGrid.Resources>
+        <!-- columns are not in the visual tree; the proxy carries the WebsitesViewModel to their bindings -->
+        <controls:BindingProxy x:Key="ViewModelProxy" Data="{Binding}" />
         <Style x:Key="CellRightAlign">
           <Setter Property="Control.HorizontalAlignment"
                   Value="Right" />
@@ -85,13 +87,13 @@
         <DataGridComboBoxColumn IsReadOnly="True" Header="Kind" SelectedValueBinding="{Binding Entity.Kind, Converter={StaticResource EnumListWebsiteKind}}" ItemsSource="{StaticResource EnumListWebsiteKind}" />
         <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}"/>
 
-        <!-- filled while the traffic toggle is on; sort on the numeric values behind the text -->
-        <DataGridTextColumn IsReadOnly="True" Header="Act" Binding="{Binding TrafficActive}" SortMemberPath="Traffic.ActiveRequests" CellStyle="{StaticResource TrafficCell}" />
-        <DataGridTextColumn IsReadOnly="True" Header="WS" Binding="{Binding TrafficWebSockets}" SortMemberPath="Traffic.ActiveWebSockets" CellStyle="{StaticResource TrafficCell}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Req/s" Binding="{Binding TrafficRequestsPerSecond}" SortMemberPath="RequestsPerSecond" CellStyle="{StaticResource TrafficCell}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Conn" Binding="{Binding TrafficConnections}" SortMemberPath="Traffic.ActiveConnections" CellStyle="{StaticResource TrafficCell}" />
-        <DataGridTextColumn IsReadOnly="True" Header="In" Binding="{Binding TrafficInPerSecond}" SortMemberPath="BytesInPerSecond" CellStyle="{StaticResource TrafficCell}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Out" Binding="{Binding TrafficOutPerSecond}" SortMemberPath="BytesOutPerSecond" CellStyle="{StaticResource TrafficCell}" />
+        <!-- only visible while the traffic toggle is on; sort on the numeric values behind the text -->
+        <DataGridTextColumn IsReadOnly="True" Header="Act" Binding="{Binding TrafficActive}" SortMemberPath="Traffic.ActiveRequests" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="WS" Binding="{Binding TrafficWebSockets}" SortMemberPath="Traffic.ActiveWebSockets" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Req/s" Binding="{Binding TrafficRequestsPerSecond}" SortMemberPath="RequestsPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Conn" Binding="{Binding TrafficConnections}" SortMemberPath="Traffic.ActiveConnections" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="In" Binding="{Binding TrafficInPerSecond}" SortMemberPath="BytesInPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Out" Binding="{Binding TrafficOutPerSecond}" SortMemberPath="BytesOutPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         <DataGridComboBoxColumn IsReadOnly="True" Header="Certificate scope" SelectedValueBinding="{Binding Entity.Scope, Converter={StaticResource EnumListCertificateScope}}" ItemsSource="{StaticResource EnumListCertificateScope}" />
         <DataGridTextColumn IsReadOnly="True" Header="CertificateInfo" Binding="{Binding CertificateInfo}">
           <DataGridTextColumn.CellStyle>
@@ -176,7 +178,58 @@
 
     </DataGrid>
 
-    <ContentControl Grid.Row="2"
+    <!-- traffic footer: server wide totals, fixed width fields so the numbers do not shift the layout -->
+    <Border Grid.Row="2" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Padding="6,2" TextElement.FontFamily="Consolas"
+            Visibility="{Binding ShowTraffic, Converter={StaticResource BooleanToVisibilityConverter}}">
+      <StackPanel Orientation="Horizontal" DataContext="{Binding TrafficSummary}">
+        <StackPanel.Resources>
+          <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+          </Style>
+          <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="DimGray" />
+            <Setter Property="Margin" Value="10,0,4,0" />
+          </Style>
+          <Style x:Key="Value" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="MinWidth" Value="40" />
+          </Style>
+        </StackPanel.Resources>
+
+        <TextBlock Text="proxy" Foreground="DimGray" FontWeight="Bold" />
+        <TextBlock Text="active" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding Active}" Style="{StaticResource Value}" />
+        <TextBlock Text="ws" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding WebSockets}" Style="{StaticResource Value}" />
+        <TextBlock Text="conn" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding Connections}" Style="{StaticResource Value}" />
+        <TextBlock Text="req/s" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding RequestsPerSecond}" Style="{StaticResource Value}" MinWidth="50" />
+        <TextBlock Text="in" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding In}" Style="{StaticResource Value}" MinWidth="80" />
+        <TextBlock Text="out" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding Out}" Style="{StaticResource Value}" MinWidth="80" />
+
+        <TextBlock Text="|" Foreground="LightGray" Margin="14,0,0,0" />
+        <TextBlock Text="no website" Foreground="DimGray" FontWeight="Bold" Margin="14,0,0,0" />
+        <TextBlock Text="active" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding UnknownActive}" Style="{StaticResource Value}" />
+        <TextBlock Text="req/s" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding UnknownRequestsPerSecond}" Style="{StaticResource Value}" MinWidth="50" />
+        <TextBlock Text="total" Style="{StaticResource Label}" />
+        <TextBlock Text="{Binding UnknownTotal}" Style="{StaticResource Value}" MinWidth="70" />
+
+        <TextBlock Text="|" Foreground="LightGray" Margin="14,0,0,0" />
+        <TextBlock Text="since" Style="{StaticResource Label}" Margin="14,0,4,0" />
+        <TextBlock Text="{Binding Since}" />
+
+        <TextBlock Text="{Binding Error}" Foreground="Red" Margin="14,0,0,0" />
+      </StackPanel>
+    </Border>
+
+    <ContentControl Grid.Row="3"
                     Height="220"
                     Margin="0,4,0,0"
                     cal:View.Model="{Binding AcmeLogs}"

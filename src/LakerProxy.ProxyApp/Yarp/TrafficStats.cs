@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Lakerfield;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Yarp.Telemetry.Consumption;
 
 namespace LakerProxy.ProxyApp.Yarp
@@ -148,7 +149,7 @@ namespace LakerProxy.ProxyApp.Yarp
     public async Task Invoke(HttpContext context)
     {
       var counters = _stats.For(context.GetWebsite()?.Website.Id ?? ShortGuid.Empty);
-      var webSocket = context.WebSockets.IsWebSocketRequest;
+      var webSocket = IsWebSocketRequest(context);
 
       context.Items[TrafficStats.ItemKey] = new TrafficRequestState(counters);
       counters.RequestStarted(webSocket);
@@ -160,6 +161,33 @@ namespace LakerProxy.ProxyApp.Yarp
       {
         counters.RequestEnded(webSocket);
       }
+    }
+
+    /// <summary>
+    /// HttpContext.WebSockets.IsWebSocketRequest is always false without UseWebSockets in the
+    /// pipeline (YARP does the upgrade itself), so look at the request the way YARP does:
+    /// HTTP/1.1 GET with Upgrade: websocket, or an HTTP/2+ extended CONNECT with :protocol websocket.
+    /// </summary>
+    internal static bool IsWebSocketRequest(HttpContext context)
+    {
+      var request = context.Request;
+      if (HttpMethods.IsConnect(request.Method))
+      {
+        var connect = context.Features.Get<IHttpExtendedConnectFeature>();
+        return connect != null
+          && connect.IsExtendedConnect
+          && string.Equals(connect.Protocol, "websocket", StringComparison.OrdinalIgnoreCase);
+      }
+
+      if (!HttpMethods.IsGet(request.Method))
+        return false;
+
+      foreach (var upgrade in request.Headers.Upgrade)
+      {
+        if (string.Equals(upgrade?.Trim(), "websocket", StringComparison.OrdinalIgnoreCase))
+          return true;
+      }
+      return false;
     }
   }
 
