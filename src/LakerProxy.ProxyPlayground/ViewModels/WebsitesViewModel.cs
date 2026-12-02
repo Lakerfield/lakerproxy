@@ -429,6 +429,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
       FormEnabled = false;
       var exported = 0;
+      var warnings = new List<string>();
       var errors = new List<string>();
       try
       {
@@ -436,7 +437,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         {
           try
           {
-            var export = await BuildExport(entity.Entity.Id);
+            var export = await BuildExport(entity.Entity.Id, warnings);
             var fileName = singleFileName ?? Path.Combine(folder, ExportFileName(export.Website.Hostname));
             await File.WriteAllTextAsync(fileName, JsonSerializer.Serialize(export, ExportJsonOptions));
             exported++;
@@ -453,9 +454,12 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
 
       var message = $"Exported {exported} website(s)";
+      if (warnings.Count > 0)
+        message += Environment.NewLine + Environment.NewLine + "Exported without zip:" + Environment.NewLine + string.Join(Environment.NewLine, warnings);
       if (errors.Count > 0)
-        message += Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, errors);
-      MessageBox.Show(message, "Export websites", MessageBoxButton.OK, errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        message += Environment.NewLine + Environment.NewLine + "Failed:" + Environment.NewLine + string.Join(Environment.NewLine, errors);
+      var image = errors.Count > 0 || warnings.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information;
+      MessageBox.Show(message, "Export websites", MessageBoxButton.OK, image);
     }
 
     public bool CanExport
@@ -471,7 +475,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       return name + ExportExtension;
     }
 
-    private async Task<WebsiteExport> BuildExport(string id)
+    private async Task<WebsiteExport> BuildExport(string id, List<string> warnings)
     {
       var website = await Client.WebsiteGetById(id);
       var export = new WebsiteExport()
@@ -493,7 +497,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
 
       if (website.HasWebsiteData)
-        export.WebsiteData = await Client.WebsiteDownloadWebsiteData(id);
+      {
+        try
+        {
+          export.WebsiteData = await Client.WebsiteDownloadWebsiteData(id);
+        }
+        catch (Exception exception)
+        {
+          warnings.Add($"{website.Hostname}: zip download failed: {exception.Message}");
+        }
+      }
 
       return export;
     }
