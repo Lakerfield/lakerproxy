@@ -283,6 +283,20 @@ namespace LakerProxy.WebApi
       return result;
     }
 
+    /// <summary>
+    /// Imports a pem certificate chain and key as the active certificate of the website
+    /// </summary>
+    public async Task<Certificate> WebsiteCertificatePost(string id, Certificate certificate)
+    {
+      var request = CreateRequest(HttpMethod.Post, $"/api/v1/websitecertificate/{id}", certificate);
+
+      var response = await _httpClient.SendAsync(request);
+      if (!response.IsSuccessStatusCode)
+        throw new WebException(await response.Content.ReadAsStringAsync());
+      var result = await response.Content.ReadFromJsonAsync<Certificate>(_jsonSerializerOptions);
+      return result;
+    }
+
     #endregion
 
     #region Website
@@ -352,6 +366,26 @@ namespace LakerProxy.WebApi
         throw new WebException(await response.Content.ReadAsStringAsync());
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
+    }
+
+    /// <summary>
+    /// Downloads the uploaded static website zip; the file name is the one given at upload
+    /// </summary>
+    public async Task<WebsiteDataFile> WebsiteDownloadWebsiteData(string id)
+    {
+      var request = CreateRequest(HttpMethod.Get, $"/api/v1/website/{id}/websitedata");
+
+      var response = await _httpClient.SendAsync(request);
+      if (!response.IsSuccessStatusCode)
+        throw new WebException(await response.Content.ReadAsStringAsync());
+
+      var disposition = response.Content.Headers.ContentDisposition;
+      var fileName = (disposition?.FileNameStar ?? disposition?.FileName ?? "").Trim('"');
+      return new WebsiteDataFile()
+      {
+        FileName = string.IsNullOrWhiteSpace(fileName) ? "website.zip" : fileName,
+        Data = await response.Content.ReadAsByteArrayAsync(),
+      };
     }
 
     public async Task<Website> WebsiteDeleteWebsiteData(string id)

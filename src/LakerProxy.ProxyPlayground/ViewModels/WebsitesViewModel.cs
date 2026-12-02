@@ -10,6 +10,8 @@ using System.Net.Sockets;
 using System.Reactive;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -57,6 +59,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange(() => CanDownloadCertificate);
         NotifyOfPropertyChange(() => CanUploadZip);
         NotifyOfPropertyChange(() => CanDeleteZip);
+        NotifyOfPropertyChange(() => CanExport);
       }
     }
 
@@ -75,6 +78,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange(() => CanDownloadCertificate);
         NotifyOfPropertyChange(() => CanUploadZip);
         NotifyOfPropertyChange(() => CanDeleteZip);
+        NotifyOfPropertyChange(() => CanExport);
       }
     }
 
@@ -379,6 +383,233 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     public bool CanDeleteZip
     {
       get { return SelectedEntity != null && SelectedEntity.Entity.HasWebsiteData; }
+    }
+
+
+
+    // export / import: one json file per website with the configuration, the active
+    // certificate (with key) and the uploaded zip, see WebsiteExport. Server names and the
+    // acme account code travel as-is; the receiving server maps unknown names to its defaults.
+    private const string ExportExtension = ".website.json";
+    private const string ExportFilter = "Website export (*.website.json)|*.website.json|All files|*.*";
+
+    private static readonly JsonSerializerOptions ExportJsonOptions = new JsonSerializerOptions()
+    {
+      WriteIndented = true,
+      PropertyNameCaseInsensitive = true,
+      Converters = { new JsonStringEnumConverter() },
+    };
+
+    public async void Export()
+    {
+      var entities = SelectedEntities.Count > 1 ? SelectedEntities.ToArray() : new[] { SelectedEntity };
+      if (entities[0] == null)
+        return;
+
+      // one website: pick the file; more: pick a folder, one file per hostname
+      string singleFileName = null;
+      string folder = null;
+      if (entities.Length == 1)
+      {
+        var saveFileDialog = new SaveFileDialog();
+        saveFileDialog.Filter = ExportFilter;
+        saveFileDialog.FileName = ExportFileName(entities[0].Entity.Hostname);
+        if (saveFileDialog.ShowDialog() != true)
+          return;
+        singleFileName = saveFileDialog.FileName;
+      }
+      else
+      {
+        var folderDialog = new OpenFolderDialog();
+        folderDialog.Title = $"Export {entities.Length} websites to folder";
+        if (folderDialog.ShowDialog() != true)
+          return;
+        folder = folderDialog.FolderName;
+      }
+
+      FormEnabled = false;
+      var exported = 0;
+      var errors = new List<string>();
+      try
+      {
+        foreach (var entity in entities)
+        {
+          try
+          {
+            var export = await BuildExport(entity.Entity.Id);
+            var fileName = singleFileName ?? Path.Combine(folder, ExportFileName(export.Website.Hostname));
+            await File.WriteAllTextAsync(fileName, JsonSerializer.Serialize(export, ExportJsonOptions));
+            exported++;
+          }
+          catch (Exception exception)
+          {
+            errors.Add($"{entity.Entity.Hostname}: {exception.Message}");
+          }
+        }
+      }
+      finally
+      {
+        FormEnabled = true;
+      }
+
+      var message = $"Exported {exported} website(s)";
+      if (errors.Count > 0)
+        message += Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, errors);
+      MessageBox.Show(message, "Export websites", MessageBoxButton.OK, errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+    }
+
+    public bool CanExport
+    {
+      get { return SelectedEntity != null; }
+    }
+
+    private static string ExportFileName(string hostname)
+    {
+      var name = (hostname ?? "website").Replace("*", "_wildcard");
+      foreach (var c in Path.GetInvalidFileNameChars())
+        name = name.Replace(c, '_');
+      return name + ExportExtension;
+    }
+
+    private async Task<WebsiteExport> BuildExport(string id)
+    {
+      var website = await Client.WebsiteGetById(id);
+      var export = new WebsiteExport()
+      {
+        ExportedAt = DateTime.UtcNow,
+        ExportedFrom = $"{Settings.Omschrijving} ({Settings.Url})",
+        Website = website,
+      };
+
+      var certificate = await Client.WebsiteCertificateGetById(id);
+      if (certificate != null
+          && certificate.State == CertificateStates.Active
+          && !string.IsNullOrWhiteSpace(certificate.PemCertificate)
+          && !string.IsNullOrWhiteSpace(certificate.PemCertificateKey))
+      {
+        // the pfx is a copy of the pem data and is rebuilt on import
+        certificate.PfxCertificate = Array.Empty<byte>();
+        export.Certificate = certificate;
+      }
+
+      if (website.HasWebsiteData)
+        export.WebsiteData = await Client.WebsiteDownloadWebsiteData(id);
+
+      return export;
+    }
+
+    public async void Import()
+    {
+      var openFileDialog = new OpenFileDialog();
+      openFileDialog.Filter = ExportFilter;
+      openFileDialog.Multiselect = true;
+      openFileDialog.Title = $"Import websites into {Settings.Omschrijving}";
+      if (openFileDialog.ShowDialog() != true)
+        return;
+
+      FormEnabled = false;
+      var results = new List<string>();
+      try
+      {
+        var existing = Entities
+          .GroupBy(e => e.Entity.Hostname, StringComparer.OrdinalIgnoreCase)
+          .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var fileName in openFileDialog.FileNames)
+        {
+          var label = Path.GetFileName(fileName);
+          try
+          {
+            var export = JsonSerializer.Deserialize<WebsiteExport>(await File.ReadAllTextAsync(fileName), ExportJsonOptions);
+            if (export?.Website == null || export.Format != WebsiteExport.CurrentFormat)
+              throw new InvalidDataException("not a website export file");
+            if (export.Version > WebsiteExport.CurrentVersion)
+              throw new InvalidDataException($"export version {export.Version} is newer than this manager supports");
+
+            var hostname = export.Website.Hostname;
+            label = hostname;
+
+            string existingId = null;
+            if (existing.TryGetValue(hostname, out var current))
+            {
+              var answer = MessageBox.Show(
+                $"{hostname} already exists on {Settings.Omschrijving}.{Environment.NewLine}{Environment.NewLine}" +
+                $"Yes: overwrite its configuration, certificate and zip{Environment.NewLine}" +
+                $"No: skip this file{Environment.NewLine}" +
+                $"Cancel: stop importing",
+                "Import websites", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+              if (answer == MessageBoxResult.Cancel)
+              {
+                results.Add($"{hostname}: cancelled");
+                break;
+              }
+              if (answer != MessageBoxResult.Yes)
+              {
+                results.Add($"{hostname}: skipped");
+                continue;
+              }
+              existingId = current.Entity.Id;
+            }
+
+            results.Add(await ImportWebsite(export, existingId));
+          }
+          catch (Exception exception)
+          {
+            results.Add($"{label}: FAILED {exception.Message}");
+          }
+        }
+      }
+      finally
+      {
+        FormEnabled = true;
+      }
+      Refresh();
+
+      MessageBox.Show(string.Join(Environment.NewLine, results), "Import websites");
+    }
+
+    /// <summary>
+    /// Creates (or overwrites) the website, then imports the certificate and the zip.
+    /// Reports where the server mapped servers or acme account to something else.
+    /// </summary>
+    private async Task<string> ImportWebsite(WebsiteExport export, string existingId)
+    {
+      var website = export.Website;
+      website.Id = existingId ?? "";
+      website.Certificates = null;
+      website.AcmeChallengeLabel = "";
+      website.HasWebsiteData = false;
+
+      var saved = existingId == null
+        ? await Client.WebsitePost(website)
+        : await Client.WebsitePut(website);
+
+      var notes = new List<string>();
+
+      var exportedServers = string.Join(", ", website.Servers);
+      var savedServers = string.Join(", ", saved.Servers);
+      if (!string.Equals(exportedServers, savedServers, StringComparison.OrdinalIgnoreCase))
+        notes.Add($"servers '{exportedServers}' -> '{savedServers}'");
+
+      if (!string.Equals(website.AcmeAccount ?? "", saved.AcmeAccount ?? "", StringComparison.OrdinalIgnoreCase))
+        notes.Add($"acme account '{website.AcmeAccount}' -> '{saved.AcmeAccount}'");
+
+      if (export.Certificate != null)
+      {
+        await Client.WebsiteCertificatePost(saved.Id, export.Certificate);
+        notes.Add($"certificate valid till {export.Certificate.ValidTill:yyyy-MM-dd}");
+      }
+
+      if (export.WebsiteData?.Data != null && export.WebsiteData.Data.Length > 0)
+      {
+        await Client.WebsiteUploadWebsiteData(saved.Id, export.WebsiteData.FileName, export.WebsiteData.Data);
+        notes.Add($"zip {export.WebsiteData.FileName} ({export.WebsiteData.Data.Length / 1024:N0} KB)");
+      }
+
+      var action = existingId == null ? "created" : "updated";
+      return notes.Count == 0
+        ? $"{saved.Hostname}: {action}"
+        : $"{saved.Hostname}: {action}; {string.Join("; ", notes)}";
     }
 
 

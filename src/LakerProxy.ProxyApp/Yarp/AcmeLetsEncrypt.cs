@@ -229,27 +229,12 @@ namespace LakerProxy.ProxyApp.Yarp
       //  .Build(hostnames.First(), _pfxPassword);
       //var certificate = new X509Certificate2(pfx, _pfxPassword);
 
-      // Leaf-certificaat koppelen aan private key
-      using var certWithKey = X509Certificate2.CreateFromPem(pemChain, pemKey);
-
-      // Alle CERTIFICATE blocks uit de chain laden
-      var chainCerts = new X509Certificate2Collection();
-      chainCerts.ImportFromPem(pemChain);
-
-      // PFX-collectie opbouwen: leaf+key eerst, daarna intermediates
-      var pfxCerts = new X509Certificate2Collection
+      var pfx = PfxBuilder.Build(pemChain, pemKey, _pfxPassword, out var certWithKey);
+      using (certWithKey)
       {
-        certWithKey
-      };
-
-      foreach (var cert in chainCerts)
-        if (!string.Equals(cert.Thumbprint, certWithKey.Thumbprint, StringComparison.OrdinalIgnoreCase))
-          pfxCerts.Add(cert);
-
-      var pfx = pfxCerts.Export(X509ContentType.Pkcs12, _pfxPassword);
-
-      await writeLog((hostname, "8", $"Saving certificate with serial number: {certWithKey.SerialNumber}"));
-      await _provider.Save(_context, pfx, certWithKey, pemChain, pemKey);
+        await writeLog((hostname, "8", $"Saving certificate with serial number: {certWithKey.SerialNumber}"));
+        await _provider.Save(_context, pfx, certWithKey, pemChain, pemKey);
+      }
     }
 
 

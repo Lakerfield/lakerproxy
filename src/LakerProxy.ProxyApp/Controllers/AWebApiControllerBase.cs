@@ -119,6 +119,17 @@ namespace LakerProxy.ProxyApp.Controllers
       return new ApiErrorActionResult(error);
     }
 
+    protected IActionResult GenerateErrorBadRequest(string key, string title)
+    {
+      var error = new ApiError(
+        HttpContext.Request.Path,
+        $"/error/bad-request/{key}",
+        title,
+        StatusCodes.Status400BadRequest);
+
+      return new ApiErrorActionResult(error);
+    }
+
     protected IActionResult GenerateConflict(string key, string title)
     {
       var error = new ApiError(

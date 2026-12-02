@@ -309,6 +309,18 @@ blocklist-allow-list=127.0.0.0/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
    websites. Certificates are requested in the background once a website is saved with a
    certificate scope.
 
+### Export, import and backup of websites
+
+*Export* in the manager writes one `<hostname>.website.json` per selected website: the
+configuration, the active certificate with its private key and the uploaded static zip (the file
+is a backup, keep it private). *Import* reads such files into the connected proxy server, so a
+website can be moved between proxy servers with separate databases without a new certificate
+request. Server names and the acme account code are imported as-is; names unknown on the
+receiving server fall back to the defaults of a new website (the receiving server and its acme
+account), and the import result lists every such mapping. An existing hostname asks before it is
+overwritten. Renewal afterwards uses the acme account of the receiving server; certificates are
+not tied to the account that issued them.
+
 ## Hosting a static site
 
 LakerProxy can serve a static site straight from a zip file, no web server or file share on the

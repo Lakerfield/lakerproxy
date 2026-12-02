@@ -24,6 +24,9 @@
       <Button x:Name="UploadZip" Style="{StaticResource IconButton}" Content="{StaticResource Icon.FolderZip}" ToolTip="Upload static website zip" />
       <Button x:Name="DeleteZip" Style="{StaticResource DangerIconButton}" Content="{StaticResource Icon.DeleteDismiss}" ToolTip="Delete uploaded website zip" />
 
+      <Button x:Name="Export" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowExport}" ToolTip="Export selected website(s) to file: configuration, certificate with key and uploaded zip (backup or move to another proxy)" Margin="8,0,0,0" />
+      <Button x:Name="Import" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowImport}" ToolTip="Import website export file(s) into this proxy; unknown server names and acme account fall back to this server" />
+
       <Button x:Name="CheckDns" Style="{StaticResource IconButton}" Content="{StaticResource Icon.GlobeSearch}" ToolTip="Check DNS of all hostnames (no cache); with multiple rows selected only those" Margin="8,0,0,0" />
 
       <ToggleButton IsChecked="{Binding ShowAcmeLog}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentBulletList}" ToolTip="Show live acme log" Margin="8,0,0,0" />

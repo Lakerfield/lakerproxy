@@ -180,6 +180,35 @@ namespace LakerProxy.ProxyApp.Controllers
       }
     }
 
+    // GET: api/website/5/websitedata
+    [HttpGet("{id:shortguid}/websitedata", Name = RouteNames.WebsiteDownloadWebsiteData)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DownloadWebsiteData(string id)
+    {
+      var (success, user, website, error) = await GetWebsite(id, ApiUserRights.RoleFullAccess);
+      if (!success)
+        return error;
+      try
+      {
+        if (ShortGuid.IsEmpty(website.WebsiteData))
+          return GenerateErrorNotFound("websitedata", "Website has no uploaded zip");
+
+        var data = await Services.WebsiteData().GetById(website.WebsiteData);
+        if (data?.Data == null || data.Data.Length == 0)
+          return GenerateErrorNotFound("websitedata", "Website zip not found");
+
+        var fileName = string.IsNullOrWhiteSpace(data.Version) ? $"{website.Hostname}.zip" : data.Version;
+        return File(data.Data, "application/zip", fileName);
+      }
+      catch (Exception e)
+      {
+        return e.ToActionResult();
+      }
+    }
+
     // DELETE: api/website/5/websitedata
     [HttpDelete("{id:shortguid}/websitedata", Name = RouteNames.WebsiteDeleteWebsiteData)]
     [ProducesResponseType(typeof(ApiEntity), StatusCodes.Status200OK)]
