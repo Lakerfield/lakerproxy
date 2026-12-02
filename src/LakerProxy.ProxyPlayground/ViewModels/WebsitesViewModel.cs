@@ -520,6 +520,12 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (openFileDialog.ShowDialog() != true)
         return;
 
+      var options = new ImportOptionsViewModel(Settings.Omschrijving, openFileDialog.FileNames.Length);
+      var windowManager = IoC.Get<IWindowManager>();
+      if (await windowManager.ShowDialogAsync(options) != true)
+        return;
+      var extraTags = options.Tags;
+
       FormEnabled = false;
       var results = new List<string>();
       try
@@ -564,7 +570,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
               existingId = current.Entity.Id;
             }
 
-            results.Add(await ImportWebsite(export, existingId));
+            results.Add(await ImportWebsite(export, existingId, extraTags));
           }
           catch (Exception exception)
           {
@@ -585,7 +591,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     /// Creates (or overwrites) the website, then imports the certificate and the zip.
     /// Reports where the server mapped servers or acme account to something else.
     /// </summary>
-    private async Task<string> ImportWebsite(WebsiteExport export, string existingId)
+    private async Task<string> ImportWebsite(WebsiteExport export, string existingId, List<string> extraTags)
     {
       var website = export.Website;
       website.Id = existingId ?? "";
@@ -593,11 +599,18 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       website.AcmeChallengeLabel = "";
       website.HasWebsiteData = false;
 
+      var notes = new List<string>();
+
+      var addedTags = extraTags.Where(t => !website.Tags.Contains(t)).ToList();
+      if (addedTags.Count > 0)
+      {
+        website.Tags = Website.NormalizeTags(website.Tags.Concat(addedTags));
+        notes.Add($"tags +{string.Join(" ", addedTags)}");
+      }
+
       var saved = existingId == null
         ? await Client.WebsitePost(website)
         : await Client.WebsitePut(website);
-
-      var notes = new List<string>();
 
       var exportedServers = string.Join(", ", website.Servers);
       var savedServers = string.Join(", ", saved.Servers);

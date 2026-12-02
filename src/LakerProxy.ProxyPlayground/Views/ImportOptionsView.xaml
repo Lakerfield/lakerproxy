@@ -1,0 +1,31 @@
+<Window x:Class="LakerProxy.ProxyPlayground.Views.ImportOptionsView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Import websites" MinWidth="360"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight">
+  <Grid Margin="8,0,8,8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel>
+      <TextBlock Text="{Binding Summary}" Margin="0,8,0,0" />
+
+      <TextBlock Text="Extra tags for imported websites (words separated by space, optional)" Margin="0,8,0,0" />
+      <TextBox x:Name="TagsText" ToolTip="Added to the tags of every imported website, e.g. 'imported-dev' to find them back afterwards" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" Height="24" Margin="0,8,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Button Name="Ok" Content="Import" IsDefault="True" />
+      <Button Name="Cancel" Content="Cancel" Grid.Column="1" IsCancel="True" />
+    </Grid>
+
+  </Grid>
+</Window>

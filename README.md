@@ -317,9 +317,12 @@ is a backup, keep it private). *Import* reads such files into the connected prox
 website can be moved between proxy servers with separate databases without a new certificate
 request. Server names and the acme account code are imported as-is; names unknown on the
 receiving server fall back to the defaults of a new website (the receiving server and its acme
-account), and the import result lists every such mapping. An existing hostname asks before it is
-overwritten. Renewal afterwards uses the acme account of the receiving server; certificates are
-not tied to the account that issued them.
+account), and the import result lists every such mapping. The import asks for optional extra tags
+that are added to every imported website, handy to find them back after a migration. An existing
+hostname asks before it is overwritten. Renewal afterwards uses the acme account of the receiving
+server; certificates are not tied to the account that issued them. When the zip of a static
+website cannot be downloaded the export still writes the configuration and certificate and
+reports the website as exported without zip.
 
 ## Hosting a static site
 
