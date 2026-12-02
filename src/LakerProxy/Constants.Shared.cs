@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel.DataAnnotations;
 
 #if WEBAPI
 namespace LakerProxy.WebApi
@@ -33,10 +34,15 @@ namespace LakerProxy
 
   public enum CertificateScope
   {
+    [Display(Name = "none", Order = 0)]
     None,
+    [Display(Name = "domain", Order = 1)]
     SingleDomain,
+    [Display(Name = "wildcard", Order = 3)]
     Wildcard,
+    [Display(Name = "wildcard + apex", Order = 4)]
     WildcardWithApex,
+    [Display(Name = "domain + www", Order = 2)]
     DomainWithWww,
   }
 
