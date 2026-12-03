@@ -89,6 +89,33 @@
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridComboBoxColumn IsReadOnly="True" Header="Certificate scope" SelectedValueBinding="{Binding Entity.Scope, Converter={StaticResource EnumListCertificateScope}}" ItemsSource="{StaticResource EnumListCertificateScope}" />
+
+        <!-- only visible after dns check -->
+        <DataGridTextColumn IsReadOnly="True" Header="DNS v4" Binding="{Binding DnsV4Info}" SortMemberPath="DnsV4Info" Visibility="{Binding Data.ShowDns, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="Foreground" Value="{Binding DnsV4, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
+              <Setter Property="ToolTip" Value="{Binding DnsV4ToolTip}"/>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="DNS v6" Binding="{Binding DnsV6Info}" SortMemberPath="DnsV6Info" Visibility="{Binding Data.ShowDns, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="Foreground" Value="{Binding DnsV6, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
+              <Setter Property="ToolTip" Value="{Binding DnsV6ToolTip}"/>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="DNSSEC" Binding="{Binding DnssecInfo}" SortMemberPath="DnssecInfo" Visibility="{Binding Data.ShowDns, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="Foreground" Value="{Binding Dnssec, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
+              <Setter Property="ToolTip" Value="{Binding DnssecToolTip}"/>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+
         <DataGridComboBoxColumn IsReadOnly="True" Header="Kind" SelectedValueBinding="{Binding Entity.Kind, Converter={StaticResource EnumListWebsiteKind}}" ItemsSource="{StaticResource EnumListWebsiteKind}" />
         <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}"/>
 
@@ -121,7 +148,6 @@
         </DataGridTextColumn>
         <DataGridTextColumn IsReadOnly="True" Header="Servers" Binding="{Binding Entity.Servers, Converter={StaticResource StringsToCommaStringConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="Tags" Binding="{Binding TagsText}" />
-        <!-- filter kind with the number of resolved acl entries; the tooltip shows the acl itself -->
         <DataGridTextColumn IsReadOnly="True" Header="Filter" Binding="{Binding FilterInfo}" SortMemberPath="Entity.Filter">
           <DataGridTextColumn.CellStyle>
             <Style TargetType="DataGridCell">
@@ -131,30 +157,6 @@
                   <Setter Property="ToolTipService.IsEnabled" Value="False"/>
                 </Trigger>
               </Style.Triggers>
-            </Style>
-          </DataGridTextColumn.CellStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="DNS v4" Binding="{Binding DnsV4Info}" SortMemberPath="DnsV4Info">
-          <DataGridTextColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Setter Property="Foreground" Value="{Binding DnsV4, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
-              <Setter Property="ToolTip" Value="{Binding DnsV4ToolTip}"/>
-            </Style>
-          </DataGridTextColumn.CellStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="DNS v6" Binding="{Binding DnsV6Info}" SortMemberPath="DnsV6Info">
-          <DataGridTextColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Setter Property="Foreground" Value="{Binding DnsV6, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
-              <Setter Property="ToolTip" Value="{Binding DnsV6ToolTip}"/>
-            </Style>
-          </DataGridTextColumn.CellStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="DNSSEC" Binding="{Binding DnssecInfo}" SortMemberPath="DnssecInfo">
-          <DataGridTextColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Setter Property="Foreground" Value="{Binding Dnssec, Converter={StaticResource DnsCheckToTextColorConverter}}"/>
-              <Setter Property="ToolTip" Value="{Binding DnssecToolTip}"/>
             </Style>
           </DataGridTextColumn.CellStyle>
         </DataGridTextColumn>

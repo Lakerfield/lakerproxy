@@ -712,6 +712,21 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     private CancellationTokenSource _dnsCts;
 
+    /// <summary>
+    /// The dns columns stay hidden until the first check, they would only show empty cells
+    /// </summary>
+    private bool _showDns;
+    public bool ShowDns
+    {
+      get { return _showDns; }
+      private set
+      {
+        if (Equals(value, _showDns)) return;
+        _showDns = value;
+        NotifyOfPropertyChange();
+      }
+    }
+
     private bool _isCheckingDns;
     public bool IsCheckingDns
     {
@@ -736,6 +751,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       var cts = _dnsCts = new CancellationTokenSource();
       var ct = cts.Token;
       IsCheckingDns = true;
+      ShowDns = true;
       try
       {
         var targets = SelectedEntities.Count > 1 ? SelectedEntities.ToList() : Entities.ToList();
