@@ -147,11 +147,11 @@
           </DataGridTextColumn.CellStyle>
         </DataGridTextColumn>
         <DataGridComboBoxColumn IsReadOnly="True" Header="Filter" SelectedValueBinding="{Binding Entity.Filter, Converter={StaticResource EnumListFilterKind}}" ItemsSource="{StaticResource EnumListFilterKind}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Acl" Binding="{Binding Entity.FilterAcl, Converter={StaticResource CountConverter}}">
+        <DataGridTextColumn IsReadOnly="True" Header="Acl" Binding="{Binding Entity.FilterAclResolved, Converter={StaticResource CountConverter}}">
           <DataGridTextColumn.CellStyle>
             <Style TargetType="DataGridCell">
               <Setter Property="HorizontalAlignment" Value="Right"/>
-              <Setter Property="ToolTip" Value="{Binding Entity.FilterAcl, Converter={StaticResource StringsToMultiLineConverter}}"/>
+              <Setter Property="ToolTip" Value="{Binding FilterAclToolTip}"/>
               <Style.Triggers>
                 <Trigger Property="ToolTip" Value="">
                   <Setter Property="ToolTipService.IsEnabled" Value="False"/>

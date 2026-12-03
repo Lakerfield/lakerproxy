@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -19,6 +20,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
     private readonly AppServices _services;
     private Dictionary<ShortGuid, Server>? _servers;
     private Dictionary<ShortGuid, string>? _acmeAccountCodes;
+    private Dictionary<string, AclList>? _aclLists;
 
     public ApiLookups(AppServices services)
     {
@@ -65,6 +67,19 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         .ToDictionary(g => g.Key, g => g.First().Code ?? "");
 
       return _acmeAccountCodes.GetValueOrDefault(id, "");
+    }
+
+    /// <summary>
+    /// FilterAcl with every "@name" replaced by the entries of that list; an unknown
+    /// list contributes nothing, exactly like the proxy treats it at runtime
+    /// </summary>
+    public async ValueTask<List<string>> ResolveFilterAcl(IEnumerable<string> filterAcl)
+    {
+      _aclLists ??= (await _services.AclList().GetAll())
+        .GroupBy(l => l.Name, StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+      return AclListExpander.Expand(filterAcl, _aclLists, null);
     }
   }
 }

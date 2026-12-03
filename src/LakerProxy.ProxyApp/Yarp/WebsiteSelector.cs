@@ -140,11 +140,26 @@ namespace LakerProxy.ProxyApp.Yarp
     public FilterKind Filter { get; set; }
     public IPNetwork2::System.Net.IPNetwork2[] FilterAcl { get; set; } = Array.Empty<IPNetwork2::System.Net.IPNetwork2>();
 
-    public WebsiteWithCertificate(Website website)
+    public WebsiteWithCertificate(Website website, IReadOnlyDictionary<string, AclList> aclLists = null)
     {
       Hostname = website.Hostname;
       Website = website;
       Filter = website.Filter;
+
+      // "@name" entries come from the named acl lists; an unknown name or a bad entry
+      // is skipped (and logged) instead of taking the whole website down
+      var networks = new List<IPNetwork2::System.Net.IPNetwork2>();
+      var entries = ApiExtensions.AclListExpander.Expand(website.FilterAcl, aclLists,
+        name => Console.WriteLine($"ACL:         {website.Hostname} references unknown acl list '{AclLabel.Format(name)}'"));
+      foreach (var entry in entries)
+      {
+        var address = AclEntry.StripComment(entry);
+        if (IPNetwork2::System.Net.IPNetwork2.TryParse(address, out var network))
+          networks.Add(network);
+        else
+          Console.WriteLine($"ACL:         {website.Hostname} has an invalid acl entry '{entry}'");
+      }
+      FilterAcl = networks.ToArray();
 
       var active = website.GetActiveCertificate();
 
@@ -176,8 +191,6 @@ namespace LakerProxy.ProxyApp.Yarp
       {
         Console.WriteLine(e);
       }
-
-      FilterAcl = website.FilterAcl.Select(IPNetwork2::System.Net.IPNetwork2.Parse).ToArray();
     }
 
   }
@@ -206,7 +219,7 @@ namespace LakerProxy.ProxyApp.Yarp
 
     }
 
-    public void Reload(ImmutableDictionary<ShortGuid, Website> websites)
+    public void Reload(ImmutableDictionary<ShortGuid, Website> websites, IReadOnlyDictionary<string, AclList> aclLists = null)
     {
       try
       {
@@ -214,7 +227,7 @@ namespace LakerProxy.ProxyApp.Yarp
 
         _allWebsites.Clear();
         foreach (var website in websites.Values)
-          _allWebsites.Add(new WebsiteWithCertificate(website));
+          _allWebsites.Add(new WebsiteWithCertificate(website, aclLists));
 
         _wildcardWebsites.Clear();
         _wildcardWebsites.AddRange(_allWebsites.Where(w => w.Website.Scope is CertificateScope.Wildcard or CertificateScope.WildcardWithApex));

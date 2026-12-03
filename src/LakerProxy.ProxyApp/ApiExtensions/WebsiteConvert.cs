@@ -45,6 +45,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
           result.Servers.Add(name);
       }
 
+      result.FilterAclResolved = await lookups.ResolveFilterAcl(entity.FilterAcl);
       result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);
       result.AcmeChallengeLabel = await lookups.AcmeChallengeLabel(entity.PrimaryServer, entity.Hostname);
 

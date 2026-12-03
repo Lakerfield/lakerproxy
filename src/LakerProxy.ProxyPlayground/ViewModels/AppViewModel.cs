@@ -41,6 +41,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange(() => CanOpenUsers);
         NotifyOfPropertyChange(() => CanOpenServers);
         NotifyOfPropertyChange(() => CanOpenAcmeAccounts);
+        NotifyOfPropertyChange(() => CanOpenAclLists);
         NotifyOfPropertyChange(() => CanOpenLogs);
         NotifyOfPropertyChange(() => CanOpenAcmeLogs);
       }
@@ -125,6 +126,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     public bool CanOpenAcmeAccounts
+    {
+      get { return ConnectedServer != null; }
+    }
+
+    public async void OpenAclLists()
+    {
+      await OpenTab(new AclListsViewModel(ConnectedServer.Clone()));
+    }
+
+    public bool CanOpenAclLists
     {
       get { return ConnectedServer != null; }
     }

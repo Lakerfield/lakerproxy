@@ -21,6 +21,12 @@ namespace LakerProxy.ProxyApp.Controllers
     public const string AcmeLogGet = nameof(AcmeLogGet);
     public const string AcmeLogStream = nameof(AcmeLogStream);
 
+    public const string AclListGet = nameof(AclListGet);
+    public const string AclListGetById = nameof(AclListGetById);
+    public const string AclListPost = nameof(AclListPost);
+    public const string AclListPutById = nameof(AclListPutById);
+    public const string AclListDelete = nameof(AclListDelete);
+
     public const string AcmeAccountGet = nameof(AcmeAccountGet);
     public const string AcmeAccountGetById = nameof(AcmeAccountGetById);
     public const string AcmeAccountPost = nameof(AcmeAccountPost);

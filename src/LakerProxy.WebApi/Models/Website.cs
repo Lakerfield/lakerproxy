@@ -27,10 +27,23 @@ namespace LakerProxy.WebApi.Models
     public FilterKind Filter { get; set; }
 
     private List<string> _filterAcl;
+    /// <summary>
+    /// Ip addresses, cidr ranges or "@name" references to an acl list
+    /// </summary>
     public List<string> FilterAcl
     {
       get => _filterAcl ??= new List<string>();
       set => _filterAcl = value;
+    }
+
+    private List<string> _filterAclResolved;
+    /// <summary>
+    /// Read-only: FilterAcl with every "@name" replaced by the entries of that list
+    /// </summary>
+    public List<string> FilterAclResolved
+    {
+      get => _filterAclResolved ??= new List<string>();
+      set => _filterAclResolved = value;
     }
     public string FilterDestination { get; set; } = "";
 

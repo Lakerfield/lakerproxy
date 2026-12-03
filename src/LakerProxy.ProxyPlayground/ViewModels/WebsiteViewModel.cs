@@ -54,6 +54,24 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
 
+    /// <summary>
+    /// Grid tooltip: the acl as entered and, when it references acl lists, the addresses
+    /// those lists currently resolve to
+    /// </summary>
+    public string FilterAclToolTip
+    {
+      get
+      {
+        var acl = Entity.FilterAcl;
+        if (acl.Count == 0)
+          return "";
+        var text = string.Join(Environment.NewLine, acl);
+        if (acl.Any(a => AclLabel.TryParse(a, out _)))
+          text += Environment.NewLine + Environment.NewLine + "resolved:" + Environment.NewLine + string.Join(Environment.NewLine, Entity.FilterAclResolved);
+        return text;
+      }
+    }
+
     // DNS check results per address family; filled by WebsitesViewModel.CheckDns,
     // null until a check has run
     private DnsCheckResult _dnsV4;

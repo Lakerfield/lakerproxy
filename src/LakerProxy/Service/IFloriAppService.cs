@@ -42,6 +42,11 @@ namespace LakerProxy.Service
     Task<AcmeAccount?> FindDefault();
   }
 
+  public interface IAclListCollection : IBaseObservableCollection<AclList>, ISaveToCollection<AclList>, IDeleteFromCollection<AclList>
+  {
+    Task<AclList?> Find(string name);
+  }
+
   public interface IWebsiteDataCollection : IBaseCollection<WebsiteData>, ISaveToCollection<WebsiteData>
   {
     Task<WebsiteData?> GetLatest();

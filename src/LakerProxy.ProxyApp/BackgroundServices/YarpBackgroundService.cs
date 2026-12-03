@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Net.Http;
 using System.Reactive.Concurrency;
+using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Lakerfield;
@@ -50,47 +52,28 @@ namespace LakerProxy.ProxyApp.BackgroundServices
       _logger.LogDebug($"{nameof(CurrentService)} is started.");
       try
       {
-        bool websitesLive = false;
-        ImmutableDictionary<ShortGuid, Website> websites = ImmutableDictionary<ShortGuid, Website>.Empty;
+        // each collection stream folds into a snapshot (entities + live flag); the proxy config is
+        // rebuilt from the latest pair once both are live. SubscribeAsync runs the handlers one
+        // after another, so no further locking is needed.
+        var websites = _services.Website().ObserveAll()
+          .Scan(Snapshot<Website>.Empty, (snapshot, notification) => snapshot.Apply(notification, w => w.Kind != WebsiteKind.Offline))
+          .DistinctUntilChanged();
+        var aclLists = _services.AclList().ObserveAll()
+          .Scan(Snapshot<AclList>.Empty, (snapshot, notification) => snapshot.Apply(notification))
+          .DistinctUntilChanged();
 
-        var observable = _services.Website().ObserveAll();
-        using (var subscription = observable.SubscribeAsync(async x =>
+        using (var subscription = websites
+          .CombineLatest(aclLists, (w, a) => (websites: w, aclLists: a))
+          .Where(pair => pair.websites.Live && pair.aclLists.Live)
+          .SubscribeAsync(async pair =>
           {
-            switch (x)
-            {
-              case DataReset<Website> dataReset:
-                websites = ImmutableDictionary<ShortGuid, Website>.Empty;
-                websitesLive = false;
-                break;
-              
-              case DeleteData<Website> deleteData:
-                if (websites.ContainsKey(deleteData.Id))
-                  websites = websites.Remove(deleteData.Id);
-                break;
-              
-              case DataChange<Website> data:
-                if (websites.ContainsKey(data.Id))
-                  websites = websites.Remove(data.Id);
+            var aclListsByName = pair.aclLists.Items.Values
+              .GroupBy(l => l.Name, StringComparer.Ordinal)
+              .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-                if (data.Entity.Kind != WebsiteKind.Offline)
-                  websites = websites.Add(data.Id, data.Entity);
-                break;
-              
-              case DataLive<Website> dataLive:
-                websitesLive = true;
-                break;
-              
-              default:
-                return;
-            }
-            
-            if (websitesLive)
-            {
-              UpdateProxy(websites);
-              _websiteSelector.Reload(websites);
-              _letsEncryptTrigger.Trigger();
-            }
-
+            UpdateProxy(pair.websites.Items);
+            _websiteSelector.Reload(pair.websites.Items, aclListsByName);
+            _letsEncryptTrigger.Trigger();
           },
           exception =>
           {
@@ -109,6 +92,42 @@ namespace LakerProxy.ProxyApp.BackgroundServices
         _logger.LogError($"{nameof(CurrentService)} failed: {e.Message}.");
       }
       _logger.LogDebug($"{nameof(CurrentService)} is stopped.");
+    }
+
+    /// <summary>
+    /// The state of one observed collection: its entities by id and whether the initial load
+    /// is complete. Unchanged notifications (meta data) return the same instance, so
+    /// DistinctUntilChanged filters them out before the proxy config is rebuilt.
+    /// </summary>
+    private sealed record Snapshot<T>(ImmutableDictionary<ShortGuid, T> Items, bool Live) where T : IId
+    {
+      public static readonly Snapshot<T> Empty = new(ImmutableDictionary<ShortGuid, T>.Empty, false);
+
+      public Snapshot<T> Apply(DataNotification<T> notification, Func<T, bool> include = null)
+      {
+        switch (notification)
+        {
+          case DataReset<T>:
+            return Empty;
+
+          case DeleteData<T> delete:
+            return Items.ContainsKey(delete.Id) ? this with { Items = Items.Remove(delete.Id) } : this;
+
+          case DeleteDataById<T> delete:
+            return Items.ContainsKey(delete.Id) ? this with { Items = Items.Remove(delete.Id) } : this;
+
+          case DataChange<T> change:
+            return include == null || include(change.Entity)
+              ? this with { Items = Items.SetItem(change.Id, change.Entity) }
+              : Items.ContainsKey(change.Id) ? this with { Items = Items.Remove(change.Id) } : this;
+
+          case DataLive<T>:
+            return Live ? this : this with { Live = true };
+
+          default:
+            return this;
+        }
+      }
     }
 
     private void UpdateProxy(ImmutableDictionary<ShortGuid, Website> websites)

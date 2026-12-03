@@ -309,6 +309,19 @@ blocklist-allow-list=127.0.0.0/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
    websites. Certificates are requested in the background once a website is saved with a
    certificate scope.
 
+### Acl lists: named ip lists for website filters
+
+A website filter (allow or block, optionally with a redirect) takes a list of ip addresses and
+cidr ranges. When the same addresses apply to many websites, put them in an *acl list* (manager
+tab "Acl lists", api `/api/v1/acllist`) and reference the list in the website's acl as `@name`,
+mixed with plain addresses if needed. The proxy expands the lists in memory when it loads the
+websites, so changing a list immediately applies to every website that references it, and the
+per-connection check stays as cheap as before. A list cannot be deleted or renamed while a website
+references it, and a website cannot be saved with an unknown `@name`. The api returns the expanded
+addresses read-only in `FilterAclResolved`, the manager shows them in the acl tooltip. In both the
+website acl and an acl list, text after `#` on a line is a comment (`203.0.113.4  # office
+router`); it is stored with the line and ignored when the address is parsed.
+
 ### Export, import and backup of websites
 
 *Export* in the manager writes one `<hostname>.website.json` per selected website: the

@@ -6,6 +6,11 @@ namespace LakerProxy
   public static class ServicesExtensions
   {
 
+    public static AclListCollection AclList(this AppServices services)
+    {
+      return services.Get<AclListCollection>();
+    }
+
     public static AcmeAccountCollection AcmeAccount(this AppServices services)
     {
       return services.Get<AcmeAccountCollection>();

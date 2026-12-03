@@ -68,7 +68,8 @@
 
         <TextBlock Text="Filter" Margin="0,8,0,0" />
         <ComboBox SelectedValue="{Binding Entity.Filter, Converter={StaticResource EnumListFilterKind}}" ItemsSource="{StaticResource EnumListFilterKind}"/>
-        <TextBox AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding Entity.FilterAcl, Mode=TwoWay, Converter={StaticResource StringsToMultiLineConverter}}"></TextBox>
+        <TextBox AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas" Text="{Binding Entity.FilterAcl, Mode=TwoWay, Converter={StaticResource StringsToMultiLineConverter}}"
+                 ToolTip="One per line: an ip address, a cidr range or @name of an acl list (see the acl lists tab); text after # is a comment"></TextBox>
         <TextBlock Text="Filter redirect destination" Margin="0,8,0,0" />
         <TextBox Text="{Binding Entity.FilterDestination}"></TextBox>
 

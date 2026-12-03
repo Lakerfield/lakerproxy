@@ -11,6 +11,7 @@ namespace LakerProxy.Storage
   public class AppMongoDbService : AMongoDbConfig
   {
     public ILogCollection Log { get; private set; }
+    public IAclListCollection AclList { get; private set; }
     public IAcmeAccountCollection AcmeAccount { get; private set; }
     public AcmeLogCollection AcmeLog { get; private set; }
     public IApiUserCollection ApiUser { get; private set; }
@@ -31,6 +32,7 @@ namespace LakerProxy.Storage
       try
       {
         services = await services
+          .InitializeCollection<AclListCollection>(database, s => AclList = s)
           .InitializeCollection<AcmeAccountCollection>(database, s => AcmeAccount = s)
           .InitializeCollection<AcmeLogCollection>(database, s => AcmeLog = s)
           .InitializeCollection<ApiUserCollection>(database, s => ApiUser = s)

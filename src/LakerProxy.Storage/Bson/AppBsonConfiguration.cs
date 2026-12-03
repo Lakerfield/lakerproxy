@@ -30,6 +30,7 @@ namespace LakerProxy.Bson
         //cm.GetMemberMap(c => c.Values);
       });
 
+      BsonClassMap.RegisterClassMap<AclList>(AutoMapAndShortGuidId);
       BsonClassMap.RegisterClassMap<AcmeAccount>(cm =>
       {
         AutoMapAndShortGuidId(cm);

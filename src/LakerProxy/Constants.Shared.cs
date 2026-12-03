@@ -11,6 +11,72 @@ namespace LakerProxy
   {
   }
 
+  /// <summary>
+  /// One line of an acl (Website.FilterAcl or AclList.Entries): an ip address, a cidr range or
+  /// "@name", optionally followed by "# comment". The comment is stored with the line and only
+  /// stripped when the line is parsed.
+  /// </summary>
+  public static class AclEntry
+  {
+    public const char CommentPrefix = '#';
+
+    /// <summary>
+    /// The entry without its comment, trimmed; empty for a blank or comment-only line
+    /// </summary>
+    public static string StripComment(string entry)
+    {
+      if (string.IsNullOrEmpty(entry))
+        return "";
+      var index = entry.IndexOf(CommentPrefix);
+      return (index < 0 ? entry : entry.Substring(0, index)).Trim();
+    }
+  }
+
+  /// <summary>
+  /// Syntax of a reference to a named acl list inside Website.FilterAcl: "@name".
+  /// Shared by the server (validation, expansion) and the manager (editor hints).
+  /// </summary>
+  public static class AclLabel
+  {
+    public const char Prefix = '@';
+
+    /// <summary>
+    /// True when the acl entry references a list; name is the lowercase list name
+    /// </summary>
+    public static bool TryParse(string entry, out string name)
+    {
+      name = "";
+      var value = AclEntry.StripComment(entry);
+      if (string.IsNullOrEmpty(value) || value[0] != Prefix)
+        return false;
+      name = NormalizeName(value.Substring(1));
+      return name.Length > 0;
+    }
+
+    public static string NormalizeName(string name)
+    {
+      return (name ?? "").Trim().ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// A list name is a single word: letters, digits, '-' and '_'
+    /// </summary>
+    public static bool IsValidName(string name)
+    {
+      if (string.IsNullOrEmpty(name))
+        return false;
+      foreach (var c in name)
+        if (!char.IsLetterOrDigit(c) && c != '-' && c != '_')
+          return false;
+      return true;
+    }
+
+    public static string Format(string name)
+    {
+      return Prefix + NormalizeName(name);
+    }
+  }
+
   public enum AcmeAccountTypes
   {
     Unknown = 0,

@@ -1,0 +1,80 @@
+<UserControl x:Class="LakerProxy.ProxyPlayground.Views.AclListsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinHeight="200" MinWidth="300">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Orientation="Horizontal">
+
+      <Button x:Name="Refresh" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowSync}" ToolTip="Refresh" />
+      <Button x:Name="New" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Add}" ToolTip="New acl list" Margin="8,0,0,0" />
+      <Button x:Name="Edit" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Edit}" ToolTip="Edit" />
+      <Button x:Name="Copy" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Copy}" ToolTip="Copy" />
+      <Button x:Name="Delete" Style="{StaticResource DangerIconButton}" Content="{StaticResource Icon.Delete}" ToolTip="Delete (refused while a website uses the list)" Margin="8,0,0,0" />
+
+      <TextBlock VerticalAlignment="Center" Foreground="DimGray" Margin="16,0,0,0"
+                 Text="Use a list in the acl of a website as @name; changing the list changes every website that references it" />
+
+    </StackPanel>
+
+    <DataGrid x:Name="ConnectionDataGrid"
+              ItemsSource="{Binding Entities}"
+              SelectedItem="{Binding SelectedEntity}"
+              AutoGenerateColumns="False"
+              CanUserAddRows="False"
+              IsReadOnly="True"
+              FontFamily="Consolas"
+              Grid.Row="1"
+              MouseDoubleClick="ConnectionDataGridMouseDoubleClick">
+
+      <DataGrid.Columns>
+        <DataGridTextColumn IsReadOnly="True" Header="Label" Binding="{Binding Label}"/>
+        <DataGridTextColumn IsReadOnly="True" Header="Entries" Binding="{Binding Entity.Entries, Converter={StaticResource CountConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="HorizontalAlignment" Value="Right"/>
+              <Setter Property="ToolTip" Value="{Binding Entity.Entries, Converter={StaticResource StringsToMultiLineConverter}}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Used by" Binding="{Binding UsedByCount}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="HorizontalAlignment" Value="Right"/>
+              <Setter Property="ToolTip" Value="{Binding UsedByText}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Comments" Binding="{Binding Entity.Comments, Converter={StaticResource FirstLineConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="ToolTip" Value="{Binding Entity.Comments}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Id" Binding="{Binding Entity.Id}" />
+      </DataGrid.Columns>
+
+    </DataGrid>
+
+  </Grid>
+</UserControl>

@@ -151,6 +151,64 @@ namespace LakerProxy.WebApi
 
     #endregion
 
+    #region AclList
+
+    public async Task<IReadOnlyCollection<AclList>> AclListGet()
+    {
+      var request = CreateRequest(HttpMethod.Get, "/api/v1/acllist");
+
+      var response = await _httpClient.SendAsync(request);
+      response.EnsureSuccessStatusCode();
+      var results = await response.Content.ReadFromJsonAsync<List<AclList>>(_jsonSerializerOptions);
+      return results;
+    }
+
+    public async Task<AclList> AclListGetById(string id)
+    {
+      var request = CreateRequest(HttpMethod.Get, $"/api/v1/acllist/{id}");
+
+      var response = await _httpClient.SendAsync(request);
+      response.EnsureSuccessStatusCode();
+      var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
+      return result;
+    }
+
+    public async Task<AclList> AclListPost(AclList aclList)
+    {
+      var request = CreateRequest(HttpMethod.Post, "/api/v1/acllist", aclList);
+
+      var response = await _httpClient.SendAsync(request);
+      if (!response.IsSuccessStatusCode)
+        throw new WebException(await response.Content.ReadAsStringAsync());
+      var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
+      return result;
+    }
+
+    public async Task<AclList> AclListPut(AclList aclList)
+    {
+      var request = CreateRequest(HttpMethod.Put, $"/api/v1/acllist/{aclList.Id}", aclList);
+
+      var response = await _httpClient.SendAsync(request);
+      if (!response.IsSuccessStatusCode)
+        throw new WebException(await response.Content.ReadAsStringAsync());
+      var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
+      return result;
+    }
+
+    /// <summary>
+    /// Fails while a website still references the list
+    /// </summary>
+    public async Task AclListDelete(string id)
+    {
+      var request = CreateRequest(HttpMethod.Delete, $"/api/v1/acllist/{id}");
+
+      var response = await _httpClient.SendAsync(request);
+      if (!response.IsSuccessStatusCode)
+        throw new WebException(await response.Content.ReadAsStringAsync());
+    }
+
+    #endregion
+
     #region AcmeAccount
 
     public async Task<IReadOnlyCollection<AcmeAccount>> AcmeAccountGet()
