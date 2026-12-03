@@ -10,6 +10,7 @@
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <StackPanel Orientation="Horizontal">
@@ -18,7 +19,7 @@
       <Button x:Name="New" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Add}" ToolTip="New" Margin="8,0,0,0" />
       <Button x:Name="Edit" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Edit}" ToolTip="Edit" />
       <Button x:Name="Copy" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Copy}" ToolTip="Copy" />
-      <Button x:Name="Delete" Style="{StaticResource DangerIconButton}" Content="{StaticResource Icon.Delete}" ToolTip="Delete" />
+      <Button x:Name="Delete" Style="{StaticResource DangerIconButton}" Content="{StaticResource Icon.Delete}" ToolTip="Delete: takes the website offline first, deleting an offline website removes it permanently" />
 
       <Button x:Name="DownloadCertificate" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Certificate}" ToolTip="Download certificate" Margin="8,0,0,0" />
       <Button x:Name="UploadZip" Style="{StaticResource IconButton}" Content="{StaticResource Icon.FolderZip}" ToolTip="Upload static website zip" />
@@ -232,7 +233,17 @@
       </StackPanel>
     </Border>
 
-    <ContentControl Grid.Row="3"
+    <!-- traffic charts: the last three minutes of server wide rates, filling from the left -->
+    <Border Grid.Row="3" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Background="#FFF0F0F0" Padding="6,4"
+            Visibility="{Binding ShowTraffic, Converter={StaticResource BooleanToVisibilityConverter}}">
+      <UniformGrid Rows="1" Columns="3" Height="90">
+        <controls:TrafficChart Kind="InOut" History="{Binding TrafficSummary.History}" Margin="0,0,4,0" />
+        <controls:TrafficChart Kind="Requests" History="{Binding TrafficSummary.History}" Margin="2,0,2,0" />
+        <controls:TrafficChart Kind="Connections" History="{Binding TrafficSummary.History}" Margin="4,0,0,0" />
+      </UniformGrid>
+    </Border>
+
+    <ContentControl Grid.Row="4"
                     Height="220"
                     Margin="0,4,0,0"
                     cal:View.Model="{Binding AcmeLogs}"

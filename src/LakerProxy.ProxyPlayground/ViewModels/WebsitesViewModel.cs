@@ -237,27 +237,31 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (entity == null)
         return;
 
+      // the server takes a website offline first; deleting an offline website removes it for good
+      var entities = SelectedEntities.Count > 1 ? SelectedEntities.ToArray() : new[] { entity };
+      var permanent = entities.Where(e => e.Entity.Kind == WebsiteKind.Offline).Select(e => e.Entity.Hostname).ToArray();
+      var offline = entities.Where(e => e.Entity.Kind != WebsiteKind.Offline).Select(e => e.Entity.Hostname).ToArray();
+
+      var question = new List<string>();
+      if (permanent.Length > 0)
+        question.Add($"Permanently delete {permanent.Length} website(s), including certificate and zip:{Environment.NewLine}{string.Join(Environment.NewLine, permanent)}");
+      if (offline.Length > 0)
+        question.Add($"Take {offline.Length} website(s) offline (delete again to remove):{Environment.NewLine}{string.Join(Environment.NewLine, offline)}");
+      if (permanent.Length > 0 || entities.Length > 1)
+      {
+        var image = permanent.Length > 0 ? MessageBoxImage.Warning : MessageBoxImage.Question;
+        if (MessageBox.Show(string.Join(Environment.NewLine + Environment.NewLine, question), "Delete websites", MessageBoxButton.YesNo, image) != MessageBoxResult.Yes)
+          return;
+      }
+
       FormEnabled = false;
       try
       {
-        if (SelectedEntities.Count > 1)
+        foreach (var item in entities)
         {
-          if (MessageBox.Show("Are you sure to delete all selected items?", "BE AWARE", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
-            return;
+          await Client.WebsiteDelete(item.Entity.Id);
 
-          var entities = SelectedEntities.ToArray();
-          foreach (var item in entities)
-          {
-            await Client.WebsiteDelete(item.Entity.Id);
-
-            Entities.Remove(item);
-          }
-        }
-        else
-        {
-          await Client.WebsiteDelete(entity.Entity.Id);
-
-          Entities.Remove(entity);
+          Entities.Remove(item);
         }
       }
       catch (Exception exception)

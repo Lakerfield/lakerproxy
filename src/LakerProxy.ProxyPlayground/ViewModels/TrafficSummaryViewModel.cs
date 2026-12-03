@@ -36,6 +36,11 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     public string Since { get => _since; private set { _since = value; NotifyOfPropertyChange(); } }
     public string Error { get => _error; private set { _error = value; NotifyOfPropertyChange(); } }
 
+    /// <summary>
+    /// The last three minutes of rates for the charts, one sample per poll
+    /// </summary>
+    public TrafficHistory History { get; } = new TrafficHistory();
+
     public void Update(ServerTraffic traffic, ServerTraffic previous)
     {
       long Sum(ServerTraffic t, Func<WebsiteTraffic, long> value) => t.Websites.Sum(value) + value(t.Unknown);
@@ -46,12 +51,28 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       var unknown = traffic.Unknown;
       var unknownPerSecond = seconds <= 0 ? 0 : Math.Max(0, (unknown.TotalRequests - previous.Unknown.TotalRequests) / seconds);
 
+      var connections = Sum(traffic, t => t.ActiveConnections);
+      var requestsPerSecond = Rate(t => t.TotalRequests + t.TotalWebSockets);
+      var bytesInPerSecond = Rate(t => t.BytesIn);
+      var bytesOutPerSecond = Rate(t => t.BytesOut);
+
       Active = Sum(traffic, t => t.ActiveRequests).ToString();
       WebSockets = Sum(traffic, t => t.ActiveWebSockets).ToString();
-      Connections = Sum(traffic, t => t.ActiveConnections).ToString();
-      RequestsPerSecond = Rate(t => t.TotalRequests + t.TotalWebSockets).ToString("0.0");
-      In = ByteFormat.Format(Rate(t => t.BytesIn)) + "/s";
-      Out = ByteFormat.Format(Rate(t => t.BytesOut)) + "/s";
+      Connections = connections.ToString();
+      RequestsPerSecond = requestsPerSecond.ToString("0.0");
+      In = ByteFormat.Format(bytesInPerSecond) + "/s";
+      Out = ByteFormat.Format(bytesOutPerSecond) + "/s";
+
+      // the first poll after (re)connecting has no rates yet
+      if (seconds > 0)
+        History.Add(new TrafficSample()
+        {
+          Time = traffic.Timestamp.ToLocalTime(),
+          BytesInPerSecond = bytesInPerSecond,
+          BytesOutPerSecond = bytesOutPerSecond,
+          RequestsPerSecond = requestsPerSecond,
+          Connections = connections,
+        });
       UnknownActive = unknown.ActiveRequests.ToString();
       UnknownRequestsPerSecond = unknownPerSecond.ToString("0.0");
       UnknownTotal = unknown.TotalRequests.ToString();
@@ -68,6 +89,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     {
       Active = WebSockets = Connections = RequestsPerSecond = In = Out = "";
       UnknownActive = UnknownRequestsPerSecond = UnknownTotal = Since = Error = "";
+      History.Clear();
     }
   }
 }
