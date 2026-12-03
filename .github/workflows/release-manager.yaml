@@ -192,6 +192,9 @@ jobs:
           name: LakerProxy Manager ${{ inputs.version }}
           generate_release_notes: true
           prerelease: ${{ env.PRERELEASE == 'true' }}
+          # never become the repository's "latest" release: deploy/install.sh resolves the
+          # server version through /releases/latest, which must stay a v{version} server release
+          make_latest: false
           fail_on_unmatched_files: false
           files: |
             out/releases/LakerProxyManager-win-Setup.exe
