@@ -94,6 +94,7 @@ namespace LakerProxy.ProxyApp.Controllers
           Kind = (WebsiteKind)value.Kind,
           Destination = value.Destination,
           DestinationProtocol = (DestinationProtocol)value.DestinationProtocol,
+          DestinationAcceptAnyCertificate = value.DestinationAcceptAnyCertificate,
           Servers = await ConvertServerNamesToIds(value.Servers),
           Filter = (FilterKind)value.Filter,
           FilterAcl = await TestFilterAcl(value.FilterAcl),
@@ -277,6 +278,7 @@ namespace LakerProxy.ProxyApp.Controllers
         website.Kind = (WebsiteKind) value.Kind;
         website.Destination = value.Destination;
         website.DestinationProtocol = (DestinationProtocol)value.DestinationProtocol;
+        website.DestinationAcceptAnyCertificate = value.DestinationAcceptAnyCertificate;
         website.Servers = await ConvertServerNamesToIds(value.Servers);
         website.Filter = (FilterKind)value.Filter;
         website.FilterAcl = await TestFilterAcl(value.FilterAcl);

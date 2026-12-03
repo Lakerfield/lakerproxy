@@ -62,6 +62,8 @@
 
         <TextBlock Text="Protocol" Margin="0,8,0,0"></TextBlock>
         <ComboBox SelectedValue="{Binding Entity.DestinationProtocol, Converter={StaticResource EnumListDestinationProtocol}}" ItemsSource="{StaticResource EnumListDestinationProtocol}"/>
+        <CheckBox IsChecked="{Binding Entity.DestinationAcceptAnyCertificate}" Margin="0,4,0,0"
+                  ToolTip="Skip tls certificate validation of the destination, for backends with a self-signed or mismatching certificate">Accept any destination certificate</CheckBox>
 
         <TextBlock Text="Servers" Margin="0,8,0,0" />
         <TextBox AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding Entity.Servers, Mode=TwoWay, Converter={StaticResource StringsToMultiLineConverter}}"></TextBox>

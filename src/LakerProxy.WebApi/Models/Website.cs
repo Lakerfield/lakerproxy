@@ -17,6 +17,11 @@ namespace LakerProxy.WebApi.Models
     public string Destination { get; set; } = "";
     public DestinationProtocol DestinationProtocol { get; set; } = DestinationProtocol.Default;
 
+    /// <summary>
+    /// Skip tls certificate validation of the destination (self-signed or mismatching backend certificates)
+    /// </summary>
+    public bool DestinationAcceptAnyCertificate { get; set; }
+
     private List<string> _servers;
     public List<string> Servers
     {

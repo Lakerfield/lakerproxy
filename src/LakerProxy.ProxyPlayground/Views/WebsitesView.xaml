@@ -108,7 +108,18 @@
         </DataGridTextColumn>
         <DataGridTextColumn IsReadOnly="True" Header="Servers" Binding="{Binding Entity.Servers, Converter={StaticResource StringsToCommaStringConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="Acme" Binding="{Binding Entity.AcmeAccount}"/>
-        <DataGridComboBoxColumn IsReadOnly="True" Header="Protocol" SelectedValueBinding="{Binding Entity.DestinationProtocol, Converter={StaticResource EnumListDestinationProtocol}}" ItemsSource="{StaticResource EnumListDestinationProtocol}" />
+        <DataGridComboBoxColumn IsReadOnly="True" Header="Protocol" SelectedValueBinding="{Binding Entity.DestinationProtocol, Converter={StaticResource EnumListDestinationProtocol}}" ItemsSource="{StaticResource EnumListDestinationProtocol}">
+          <DataGridComboBoxColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Entity.DestinationAcceptAnyCertificate}" Value="True">
+                  <Setter Property="Background" Value="#FFF2A9A3" />
+                  <Setter Property="ToolTip" Value="Accept any destination certificate: tls validation of the backend is skipped" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridComboBoxColumn.CellStyle>
+        </DataGridComboBoxColumn>
         <DataGridTextColumn IsReadOnly="True" Header="DNS v4" Binding="{Binding DnsV4Info}" SortMemberPath="DnsV4Info">
           <DataGridTextColumn.CellStyle>
             <Style TargetType="DataGridCell">

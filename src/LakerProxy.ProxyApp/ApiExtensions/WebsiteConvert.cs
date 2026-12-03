@@ -29,6 +29,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         Kind = (LakerProxy.WebApi.WebsiteKind)entity.Kind,
         Destination = entity.Destination,
         DestinationProtocol = (LakerProxy.WebApi.DestinationProtocol)entity.DestinationProtocol,
+        DestinationAcceptAnyCertificate = entity.DestinationAcceptAnyCertificate,
         Filter = (LakerProxy.WebApi.FilterKind)entity.Filter,
         FilterAcl = entity.FilterAcl,
         FilterDestination = entity.FilterDestination,

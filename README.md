@@ -24,8 +24,8 @@ routing, TLS certificates and renewals without restarts or config files per site
   pre-compressed Brotli/gzip assets, default documents, SPA fallback and custom 404.
   See [Hosting a static site](#hosting-a-static-site).
 - **HTTP/1.1, HTTP/2 and HTTP/3** on port 443, plain HTTP on port 80 with optional HTTPS redirect.
-- **Per-website upload limits**, destination protocol selection and tags/filters for organising
-  many sites.
+- **Per-website upload limits**, destination protocol selection, an option to accept any
+  destination certificate (self-signed backends) and tags/filters for organising many sites.
 - **Built-in protection** — IP blocklist feeds (DShield format or plain IP/CIDR lists) combined
   with a runtime block index fed by suspicious-request detection; allow-list for private ranges.
 - **Management REST API** with bearer-token API users and per-user rights, Swagger UI in Debug

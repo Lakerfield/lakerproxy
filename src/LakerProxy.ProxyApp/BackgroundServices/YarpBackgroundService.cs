@@ -199,7 +199,7 @@ namespace LakerProxy.ProxyApp.BackgroundServices
         {
           ClusterId = $"cluster-{website.Id}",
           HttpRequest = GetHttpRequestConfig(website.DestinationProtocol),
-          HttpClient = GetHttpClientConfig(website.DestinationProtocol),
+          HttpClient = GetHttpClientConfig(website.DestinationProtocol, website.DestinationAcceptAnyCertificate),
           Destinations = new Dictionary<string, DestinationConfig>(StringComparer.OrdinalIgnoreCase)
           {
             { $"destination-{website.Id}", new DestinationConfig() { Address = website.Destination } }
@@ -222,7 +222,7 @@ namespace LakerProxy.ProxyApp.BackgroundServices
         }
       }
 
-      HttpClientConfig? GetHttpClientConfig(DestinationProtocol protocol)
+      HttpClientConfig? GetHttpClientConfig(DestinationProtocol protocol, bool acceptAnyCertificate)
       {
         switch (protocol)
         {
@@ -230,13 +230,15 @@ namespace LakerProxy.ProxyApp.BackgroundServices
           case DestinationProtocol.Http3:
             return new()
             {
-              DangerousAcceptAnyServerCertificate = true,
+              DangerousAcceptAnyServerCertificate = acceptAnyCertificate,
               EnableMultipleHttp2Connections = true,
             };
 
           default:
           case DestinationProtocol.Default:
-            return null;
+            return acceptAnyCertificate
+              ? new() { DangerousAcceptAnyServerCertificate = true }
+              : null;
         }
       }
 
