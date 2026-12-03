@@ -88,6 +88,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
+        <DataGridComboBoxColumn IsReadOnly="True" Header="Certificate scope" SelectedValueBinding="{Binding Entity.Scope, Converter={StaticResource EnumListCertificateScope}}" ItemsSource="{StaticResource EnumListCertificateScope}" />
         <DataGridComboBoxColumn IsReadOnly="True" Header="Kind" SelectedValueBinding="{Binding Entity.Kind, Converter={StaticResource EnumListWebsiteKind}}" ItemsSource="{StaticResource EnumListWebsiteKind}" />
         <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}"/>
 
@@ -98,16 +99,6 @@
         <DataGridTextColumn IsReadOnly="True" Header="Conn" Binding="{Binding TrafficConnections}" SortMemberPath="Traffic.ActiveConnections" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="In" Binding="{Binding TrafficInPerSecond}" SortMemberPath="BytesInPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="Out" Binding="{Binding TrafficOutPerSecond}" SortMemberPath="BytesOutPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        <DataGridComboBoxColumn IsReadOnly="True" Header="Certificate scope" SelectedValueBinding="{Binding Entity.Scope, Converter={StaticResource EnumListCertificateScope}}" ItemsSource="{StaticResource EnumListCertificateScope}" />
-        <DataGridTextColumn IsReadOnly="True" Header="CertificateInfo" Binding="{Binding CertificateInfo}">
-          <DataGridTextColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Setter Property="Foreground" Value="{Binding Entity, Converter={StaticResource CertificateToTextColorConverter}}"/>
-            </Style>
-          </DataGridTextColumn.CellStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="Servers" Binding="{Binding Entity.Servers, Converter={StaticResource StringsToCommaStringConverter}}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Acme" Binding="{Binding Entity.AcmeAccount}"/>
         <DataGridComboBoxColumn IsReadOnly="True" Header="Protocol" SelectedValueBinding="{Binding Entity.DestinationProtocol, Converter={StaticResource EnumListDestinationProtocol}}" ItemsSource="{StaticResource EnumListDestinationProtocol}">
           <DataGridComboBoxColumn.CellStyle>
             <Style TargetType="DataGridCell">
@@ -120,6 +111,29 @@
             </Style>
           </DataGridComboBoxColumn.CellStyle>
         </DataGridComboBoxColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Acme" Binding="{Binding Entity.AcmeAccount}"/>
+        <DataGridTextColumn IsReadOnly="True" Header="CertificateInfo" Binding="{Binding CertificateInfo}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="Foreground" Value="{Binding Entity, Converter={StaticResource CertificateToTextColorConverter}}"/>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Servers" Binding="{Binding Entity.Servers, Converter={StaticResource StringsToCommaStringConverter}}" />
+        <DataGridTextColumn IsReadOnly="True" Header="Tags" Binding="{Binding TagsText}" />
+        <!-- filter kind with the number of resolved acl entries; the tooltip shows the acl itself -->
+        <DataGridTextColumn IsReadOnly="True" Header="Filter" Binding="{Binding FilterInfo}" SortMemberPath="Entity.Filter">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="ToolTip" Value="{Binding FilterAclToolTip}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
         <DataGridTextColumn IsReadOnly="True" Header="DNS v4" Binding="{Binding DnsV4Info}" SortMemberPath="DnsV4Info">
           <DataGridTextColumn.CellStyle>
             <Style TargetType="DataGridCell">
@@ -144,7 +158,9 @@
             </Style>
           </DataGridTextColumn.CellStyle>
         </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="Tags" Binding="{Binding TagsText}" />
+        <DataGridTextColumn IsReadOnly="True" Header="MaxReq" Binding="{Binding Entity.MaxRequestBodySize}" />
+        <DataGridTextColumn IsReadOnly="True" Header="MaxData" Binding="{Binding Entity.MaxWebsiteDataSize}" />
+        <DataGridCheckBoxColumn IsReadOnly="True" Header="Data" Binding="{Binding Entity.HasWebsiteData}" />
         <DataGridTextColumn IsReadOnly="True" Header="Comments" Binding="{Binding Entity.Comments, Converter={StaticResource FirstLineConverter}}">
           <DataGridTextColumn.CellStyle>
             <Style TargetType="DataGridCell">
@@ -157,23 +173,6 @@
             </Style>
           </DataGridTextColumn.CellStyle>
         </DataGridTextColumn>
-        <DataGridComboBoxColumn IsReadOnly="True" Header="Filter" SelectedValueBinding="{Binding Entity.Filter, Converter={StaticResource EnumListFilterKind}}" ItemsSource="{StaticResource EnumListFilterKind}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Acl" Binding="{Binding Entity.FilterAclResolved, Converter={StaticResource CountConverter}}">
-          <DataGridTextColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Setter Property="HorizontalAlignment" Value="Right"/>
-              <Setter Property="ToolTip" Value="{Binding FilterAclToolTip}"/>
-              <Style.Triggers>
-                <Trigger Property="ToolTip" Value="">
-                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
-                </Trigger>
-              </Style.Triggers>
-            </Style>
-          </DataGridTextColumn.CellStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn IsReadOnly="True" Header="MaxReq" Binding="{Binding Entity.MaxRequestBodySize}" />
-        <DataGridCheckBoxColumn IsReadOnly="True" Header="Data" Binding="{Binding Entity.HasWebsiteData}" />
-        <DataGridTextColumn IsReadOnly="True" Header="MaxData" Binding="{Binding Entity.MaxWebsiteDataSize}" />
         <DataGridTextColumn IsReadOnly="True" Header="Id" Binding="{Binding Entity.Id}" />
       </DataGrid.Columns>
 

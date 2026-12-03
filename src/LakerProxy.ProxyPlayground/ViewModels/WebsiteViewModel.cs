@@ -55,6 +55,19 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
 
     /// <summary>
+    /// Grid column: the filter kind followed by the number of resolved acl entries, e.g. "Allow acl (3)"
+    /// </summary>
+    public string FilterInfo
+    {
+      get
+      {
+        var text = Converters.HumanizeConverter.Humanize(Entity.Filter.ToString());
+        var count = Entity.FilterAclResolved.Count;
+        return count > 0 ? $"{text} ({count})" : text;
+      }
+    }
+
+    /// <summary>
     /// Grid tooltip: the acl as entered and, when it references acl lists, the addresses
     /// those lists currently resolve to
     /// </summary>
