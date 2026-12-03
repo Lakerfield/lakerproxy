@@ -153,6 +153,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
 
     /// <summary>
+    /// Grid column: the destination protocol, empty for kinds that do not forward requests
+    /// </summary>
+    public string ProtocolInfo => ShowDestinationProtocol ? Converters.EnumDisplay.GetName(Entity.DestinationProtocol) : "";
+
+    /// <summary>
+    /// Grid highlight: only meaningful while requests are forwarded
+    /// </summary>
+    public bool AcceptsAnyCertificate => ShowDestinationProtocol && Entity.DestinationAcceptAnyCertificate;
+
+    /// <summary>
     /// Grid column: the filter kind followed by the number of resolved acl entries, e.g. "Allow acl (3)"
     /// </summary>
     public string FilterInfo

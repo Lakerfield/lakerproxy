@@ -117,7 +117,19 @@
         </DataGridTextColumn>
 
         <DataGridComboBoxColumn IsReadOnly="True" Header="Kind" SelectedValueBinding="{Binding Entity.Kind, Converter={StaticResource EnumListWebsiteKind}}" ItemsSource="{StaticResource EnumListWebsiteKind}" />
-        <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}"/>
+        <!-- red when the backend certificate is not validated -->
+        <DataGridTextColumn IsReadOnly="True" Header="Destination" Binding="{Binding Entity.Destination}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding AcceptsAnyCertificate}" Value="True">
+                  <Setter Property="Background" Value="#FFF2A9A3" />
+                  <Setter Property="ToolTip" Value="Accept any destination certificate: tls validation of the backend is skipped" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
 
         <!-- only visible while the traffic toggle is on; sort on the numeric values behind the text -->
         <DataGridTextColumn IsReadOnly="True" Header="Act" Binding="{Binding TrafficActive}" SortMemberPath="Traffic.ActiveRequests" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -126,18 +138,6 @@
         <DataGridTextColumn IsReadOnly="True" Header="Conn" Binding="{Binding TrafficConnections}" SortMemberPath="Traffic.ActiveConnections" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="In" Binding="{Binding TrafficInPerSecond}" SortMemberPath="BytesInPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         <DataGridTextColumn IsReadOnly="True" Header="Out" Binding="{Binding TrafficOutPerSecond}" SortMemberPath="BytesOutPerSecond" CellStyle="{StaticResource TrafficCell}" Visibility="{Binding Data.ShowTraffic, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        <DataGridComboBoxColumn IsReadOnly="True" Header="Protocol" SelectedValueBinding="{Binding Entity.DestinationProtocol, Converter={StaticResource EnumListDestinationProtocol}}" ItemsSource="{StaticResource EnumListDestinationProtocol}">
-          <DataGridComboBoxColumn.CellStyle>
-            <Style TargetType="DataGridCell">
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding Entity.DestinationAcceptAnyCertificate}" Value="True">
-                  <Setter Property="Background" Value="#FFF2A9A3" />
-                  <Setter Property="ToolTip" Value="Accept any destination certificate: tls validation of the backend is skipped" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </DataGridComboBoxColumn.CellStyle>
-        </DataGridComboBoxColumn>
         <DataGridTextColumn IsReadOnly="True" Header="Acme" Binding="{Binding Entity.AcmeAccount}"/>
         <DataGridTextColumn IsReadOnly="True" Header="CertificateInfo" Binding="{Binding CertificateInfo}">
           <DataGridTextColumn.CellStyle>
@@ -160,6 +160,7 @@
             </Style>
           </DataGridTextColumn.CellStyle>
         </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Protocol" Binding="{Binding ProtocolInfo}" SortMemberPath="Entity.DestinationProtocol" />
         <DataGridTextColumn IsReadOnly="True" Header="MaxReq" Binding="{Binding Entity.MaxRequestBodySize}" />
         <DataGridTextColumn IsReadOnly="True" Header="MaxData" Binding="{Binding Entity.MaxWebsiteDataSize}" />
         <DataGridCheckBoxColumn IsReadOnly="True" Header="Data" Binding="{Binding Entity.HasWebsiteData}" />
