@@ -1,9 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Windows.Data;
 
 namespace LakerProxy.ProxyPlayground.Converters
@@ -18,27 +16,10 @@ namespace LakerProxy.ProxyPlayground.Converters
 
       // [Display(Order)] decides the list order, members without it keep the enum order
       var values = Enum.GetValues(typeof(TEnumType)).Cast<TEnumType>()
-        .Select(value => (value, display: GetDisplay(value)))
-        .OrderBy(v => v.display?.GetOrder() ?? 10000);
+        .OrderBy(value => EnumDisplay.GetAttribute((Enum)(object)value)?.GetOrder() ?? 10000);
 
-      foreach (var (value, display) in values)
-        Add(new EnumListItem<TEnumType>(GetOmSchrijving(value, display), value));
-    }
-
-    private static DisplayAttribute GetDisplay(TEnumType value)
-    {
-      return typeof(TEnumType).GetField(value.ToString())?.GetCustomAttribute<DisplayAttribute>();
-    }
-
-    /// <summary>
-    /// The [Display(Name)] of the enum member when present, otherwise the humanized member name
-    /// </summary>
-    private static string GetOmSchrijving(TEnumType value, DisplayAttribute display)
-    {
-      var name = display?.GetName();
-      if (!string.IsNullOrWhiteSpace(name))
-        return name;
-      return HumanizeConverter.Humanize(value.ToString());
+      foreach (var value in values)
+        Add(new EnumListItem<TEnumType>(EnumDisplay.GetName((Enum)(object)value), value));
     }
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

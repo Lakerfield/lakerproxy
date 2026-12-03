@@ -129,6 +129,87 @@ namespace LakerProxy.ProxyPlayground.Tools.DnsCheck
     }
   }
 
+  public enum AcmeCnameStatus
+  {
+    NotChecked,
+    Checking,
+    /// <summary>The _acme-challenge CNAME points to the challenge label of the proxy</summary>
+    Ok,
+    /// <summary>NXDOMAIN or no CNAME record</summary>
+    Missing,
+    /// <summary>A CNAME exists but points elsewhere</summary>
+    Mismatch,
+    Error,
+    Skipped,
+  }
+
+  /// <summary>
+  /// Verdict on the dns-01 delegation: _acme-challenge.{hostname} CNAME {acme challenge label}
+  /// </summary>
+  public class AcmeCnameCheckResult
+  {
+    public AcmeCnameStatus Status { get; init; }
+    public string Name { get; init; } = "";
+    public string Expected { get; init; } = "";
+    public IReadOnlyList<string> Found { get; init; } = Array.Empty<string>();
+    public DnsLookup Lookup { get; init; }
+    public string Message { get; init; } = "";
+    public DateTime CheckedAt { get; init; } = DateTime.Now;
+
+    public static AcmeCnameCheckResult Checking() => new() { Status = AcmeCnameStatus.Checking };
+    public static AcmeCnameCheckResult Skipped(string reason) => new() { Status = AcmeCnameStatus.Skipped, Message = reason };
+    public static AcmeCnameCheckResult Failed(string message) => new() { Status = AcmeCnameStatus.Error, Message = message };
+
+    public string ShortText => Status switch
+    {
+      AcmeCnameStatus.NotChecked => "",
+      AcmeCnameStatus.Checking => "...",
+      AcmeCnameStatus.Ok => "ok",
+      AcmeCnameStatus.Missing => "MISSING",
+      AcmeCnameStatus.Mismatch => "MISMATCH " + string.Join(", ", Found),
+      AcmeCnameStatus.Error => "error: " + Message,
+      AcmeCnameStatus.Skipped => "skipped" + (string.IsNullOrWhiteSpace(Message) ? "" : ": " + Message),
+      _ => Status.ToString(),
+    };
+
+    public string ToolTipText
+    {
+      get
+      {
+        if (Status is AcmeCnameStatus.NotChecked or AcmeCnameStatus.Checking)
+          return null;
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Acme dns-01 CNAME: {Status}");
+        if (!string.IsNullOrWhiteSpace(Message))
+          sb.AppendLine(Message);
+        sb.AppendLine($"Checked at {CheckedAt:yyyy-MM-dd HH:mm:ss}");
+
+        if (Lookup != null)
+        {
+          sb.AppendLine();
+          sb.AppendLine($"Lookup {Lookup.Name} via {Lookup.Resolver}");
+          if (Lookup.Error != null)
+            sb.AppendLine($"  error: {Lookup.Error}");
+          else if (Lookup.NxDomain)
+            sb.AppendLine("  NXDOMAIN");
+          foreach (var cname in Lookup.CnameChain)
+            sb.AppendLine($"  CNAME -> {cname}");
+          if (Lookup.Error == null && !Lookup.NxDomain && Lookup.CnameChain.Count == 0)
+            sb.AppendLine("  (no CNAME record)");
+        }
+
+        if (!string.IsNullOrWhiteSpace(Expected))
+        {
+          sb.AppendLine();
+          sb.AppendLine($"Expected: CNAME -> {Expected}");
+        }
+
+        return sb.ToString().TrimEnd();
+      }
+    }
+  }
+
   /// <summary>
   /// One grid cell: the verdict for one website and one address family
   /// </summary>

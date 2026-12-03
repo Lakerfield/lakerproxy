@@ -24,7 +24,7 @@
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
       <Button Name="Ok" Content="Import" IsDefault="True" />
-      <Button Name="Cancel" Content="Cancel" Grid.Column="1" IsCancel="True" />
+      <Button Name="Cancel" Content="Cancel" Grid.Column="1" />
     </Grid>
 
   </Grid>

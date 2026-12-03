@@ -145,37 +145,61 @@ namespace LakerProxy
     LetsEncrypt = 1 << 1,
   }
 
+  // [Display] names and order are used by the manager; member names are part of the api json and
+  // the export files, so members are never renamed
   public enum WebsiteKind
   {
+    [Display(Name = "offline", Order = 0)]
     Offline = 0,
+    [Display(Name = "forward", Order = 1)]
     Forward = 1,
+    [Display(Name = "redirect (temporary)", Order = 3)]
     Redirect = 2,
+    [Display(Name = "redirect (permanent)", Order = 4)]
     RedirectPermanent = 3,
+    [Display(Name = "not found (404)", Order = 7)]
     NotFound = 4,
+    [Display(Name = "forward with original host header", Order = 2)]
     ForwardWithOriginalHostHeader = 5,
+    [Display(Name = "info (client ip)", Order = 8)]
     Info = 7,
+    [Display(Name = "info extended (server status)", Order = 9)]
     InfoExtended = 8,
+    [Display(Name = "proxy api", Order = 10)]
     ProxyApi = 9,
+    [Display(Name = "static site", Order = 5)]
     StaticSite = 10,
+    [Display(Name = "secure server (certificate only)", Order = 11)]
     SecureServer = 11,
+    [Display(Name = "filter redirect", Order = 6)]
     FilterRedirect = 12,
   }
 
   public enum DestinationProtocol
   {
+    [Display(Name = "default (http/2 or lower)", Order = 0)]
     Default = 0,
+    [Display(Name = "http/2", Order = 3)]
     Http2 = 2,
+    [Display(Name = "http/3", Order = 4)]
     Http3 = 3,
+    [Display(Name = "http/1.0", Order = 1)]
     Http10 = 10,
+    [Display(Name = "http/1.1", Order = 2)]
     Http11 = 11,
   }
 
   public enum FilterKind
   {
+    [Display(Name = "none", Order = 0)]
     None = 0,
+    [Display(Name = "allow acl only", Order = 1)]
     AllowAcl = 1,
+    [Display(Name = "block acl", Order = 3)]
     BlockAcl = 2,
+    [Display(Name = "allow acl only, redirect others", Order = 2)]
     AllowAclRedirect = 3,
+    [Display(Name = "block acl, redirect blocked", Order = 4)]
     BlockAclRedirect = 4,
   }
 

@@ -14,6 +14,9 @@ namespace LakerProxy.ProxyPlayground.Converters
       if (value is DnssecCheckResult dnssec)
         return ConvertDnssec(dnssec);
 
+      if (value is AcmeCnameCheckResult acme)
+        return ConvertAcme(acme);
+
       var result = value as DnsCheckResult;
       if (result == null)
         return Brushes.Black;
@@ -77,6 +80,30 @@ namespace LakerProxy.ProxyPlayground.Converters
           return Brushes.Gray;
 
         case DnssecStatus.NotChecked:
+        default:
+          return Brushes.Black;
+      }
+    }
+
+    private static Brush ConvertAcme(AcmeCnameCheckResult result)
+    {
+      switch (result.Status)
+      {
+        case AcmeCnameStatus.Ok:
+          return Brushes.DarkGreen;
+
+        case AcmeCnameStatus.Missing:
+        case AcmeCnameStatus.Mismatch:
+          return Brushes.Red;
+
+        case AcmeCnameStatus.Error:
+          return Brushes.DarkRed;
+
+        case AcmeCnameStatus.Checking:
+        case AcmeCnameStatus.Skipped:
+          return Brushes.Gray;
+
+        case AcmeCnameStatus.NotChecked:
         default:
           return Brushes.Black;
       }

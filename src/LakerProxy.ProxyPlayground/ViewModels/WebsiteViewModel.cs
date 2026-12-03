@@ -1,5 +1,8 @@
 using System;
 using System.Linq;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
 using Caliburn.Micro;
 using LakerProxy.ProxyPlayground.Tools;
 using LakerProxy.ProxyPlayground.Tools.DnsCheck;
@@ -35,9 +38,104 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     public WebsiteViewModel Clone()
     {
-      return new WebsiteViewModel(Entity.Clone());
-
+      return new WebsiteViewModel(Entity.Clone())
+      {
+        DnsV4 = DnsV4,
+        DnsV6 = DnsV6,
+        Dnssec = Dnssec,
+        Acme = Acme,
+      };
     }
+
+    /// <summary>
+    /// Set by WebsitesViewModel when the editor opens; enables the dns check button
+    /// </summary>
+    private LakerProxyApiClient _client;
+    public LakerProxyApiClient Client
+    {
+      get { return _client; }
+      set
+      {
+        _client = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => CanCheckDns);
+      }
+    }
+
+    // editor bindings: the entity itself raises no change notifications, so the fields that
+    // drive the visibility of other parts of the editor go through the view model
+
+    public string Hostname
+    {
+      get { return Entity.Hostname; }
+      set
+      {
+        Entity.Hostname = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => DnsCnameName);
+        NotifyOfPropertyChange(() => CanCopyDnsName);
+        NotifyOfPropertyChange(() => CanCheckDns);
+      }
+    }
+
+    public WebsiteKind Kind
+    {
+      get { return Entity.Kind; }
+      set
+      {
+        Entity.Kind = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => ShowDestinationProtocol);
+        NotifyOfPropertyChange(() => ShowFilterDestination);
+      }
+    }
+
+    public FilterKind Filter
+    {
+      get { return Entity.Filter; }
+      set
+      {
+        Entity.Filter = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => ShowFilterAcl);
+        NotifyOfPropertyChange(() => ShowFilterDestination);
+      }
+    }
+
+    public bool ShowFilterAcl => Entity.Filter is FilterKind.AllowAcl or FilterKind.BlockAcl or FilterKind.AllowAclRedirect or FilterKind.BlockAclRedirect;
+
+    /// <summary>
+    /// The redirect target is used by the redirecting filters and by the FilterRedirect kind
+    /// </summary>
+    public bool ShowFilterDestination => Entity.Filter is FilterKind.AllowAclRedirect or FilterKind.BlockAclRedirect
+                                         || Entity.Kind is WebsiteKind.FilterRedirect;
+
+    public CertificateScope Scope
+    {
+      get { return Entity.Scope; }
+      set
+      {
+        Entity.Scope = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => HasCertificate);
+        NotifyOfPropertyChange(() => ShowDnsCname);
+      }
+    }
+
+    /// <summary>
+    /// Protocol and certificate acceptance only matter when requests are forwarded
+    /// </summary>
+    public bool ShowDestinationProtocol => Entity.Kind is WebsiteKind.Forward or WebsiteKind.ForwardWithOriginalHostHeader;
+
+    /// <summary>
+    /// Force renew only makes sense when a certificate is requested
+    /// </summary>
+    public bool HasCertificate => Entity.Scope is CertificateScope.SingleDomain or CertificateScope.Wildcard or CertificateScope.WildcardWithApex or CertificateScope.DomainWithWww;
+
+    /// <summary>
+    /// Wildcard certificates are validated with dns-01, which needs the CNAME delegation
+    /// </summary>
+    public bool ShowDnsCname => Entity.Scope is CertificateScope.Wildcard or CertificateScope.WildcardWithApex;
 
     /// <summary>
     /// Tags as one space separated string for the editor and the grid column.
@@ -61,7 +159,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     {
       get
       {
-        var text = Converters.HumanizeConverter.Humanize(Entity.Filter.ToString());
+        var text = Converters.EnumDisplay.GetName(Entity.Filter);
         var count = Entity.FilterAclResolved.Count;
         return count > 0 ? $"{text} ({count})" : text;
       }
@@ -126,12 +224,150 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
     }
 
+    // dns-01 delegation check, only shown in the editor
+    private AcmeCnameCheckResult _acme;
+    public AcmeCnameCheckResult Acme
+    {
+      get { return _acme; }
+      set
+      {
+        _acme = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => AcmeInfo);
+        NotifyOfPropertyChange(() => AcmeToolTip);
+      }
+    }
+
+    public string AcmeInfo => Acme?.ShortText ?? "";
+    public string AcmeToolTip => Acme?.ToolTipText;
+
     public string DnssecInfo => Dnssec?.ShortText ?? "";
     public string DnssecToolTip => Dnssec?.ToolTipText;
     public string DnsV4Info => DnsV4?.ShortText ?? "";
     public string DnsV4ToolTip => DnsV4?.ToolTipText;
     public string DnsV6Info => DnsV6?.ShortText ?? "";
     public string DnsV6ToolTip => DnsV6?.ToolTipText;
+
+    public void SetDnsSkipped(string reason)
+    {
+      DnsV4 = DnsCheckResult.Skipped(AddressFamily.InterNetwork, reason);
+      DnsV6 = DnsCheckResult.Skipped(AddressFamily.InterNetworkV6, reason);
+      Dnssec = DnssecCheckResult.Skipped(reason);
+      Acme = AcmeCnameCheckResult.Skipped(reason);
+    }
+
+    public void SetDnsChecking()
+    {
+      DnsV4 = DnsCheckResult.Checking(AddressFamily.InterNetwork);
+      DnsV6 = DnsCheckResult.Checking(AddressFamily.InterNetworkV6);
+      Dnssec = DnssecCheckResult.Checking();
+      Acme = AcmeCnameCheckResult.Checking();
+    }
+
+    /// <summary>
+    /// Checks this website in the given session and stores the verdicts (on the ui thread).
+    /// Cancellation clears the cells, any other failure is shown as an error verdict.
+    /// </summary>
+    public async Task RunDnsCheck(DnsCheckSession session, CancellationToken ct)
+    {
+      try
+      {
+        var (v4, v6, dnssec, acme) = await session.CheckAsync(Entity, ct);
+        OnUIThread(() =>
+        {
+          DnsV4 = v4;
+          DnsV6 = v6;
+          Dnssec = dnssec;
+          Acme = acme;
+        });
+      }
+      catch (OperationCanceledException)
+      {
+        OnUIThread(() =>
+        {
+          DnsV4 = null;
+          DnsV6 = null;
+          Dnssec = null;
+          Acme = null;
+        });
+      }
+      catch (Exception exception)
+      {
+        OnUIThread(() =>
+        {
+          DnsV4 = DnsCheckResult.Failed(AddressFamily.InterNetwork, exception.Message);
+          DnsV6 = DnsCheckResult.Failed(AddressFamily.InterNetworkV6, exception.Message);
+          Dnssec = DnssecCheckResult.Failed(exception.Message);
+          Acme = AcmeCnameCheckResult.Failed(exception.Message);
+        });
+      }
+    }
+
+    // dns check from the editor: checks the hostname and scope as currently entered, so a
+    // change can be verified before saving
+    private CancellationTokenSource _dnsCts;
+
+    private bool _isCheckingDns;
+    public bool IsCheckingDns
+    {
+      get { return _isCheckingDns; }
+      private set
+      {
+        if (Equals(value, _isCheckingDns)) return;
+        _isCheckingDns = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => CanCheckDns);
+      }
+    }
+
+    public async void CheckDns()
+    {
+      _dnsCts?.Cancel();
+      var cts = _dnsCts = new CancellationTokenSource();
+      var ct = cts.Token;
+      IsCheckingDns = true;
+      try
+      {
+        var skipReason = DnsCheckSession.SkipReason(Entity);
+        if (skipReason != null)
+        {
+          SetDnsSkipped(skipReason);
+          return;
+        }
+        SetDnsChecking();
+        var session = await DnsCheckSession.CreateAsync(Client, ct);
+        await RunDnsCheck(session, ct);
+      }
+      catch (OperationCanceledException)
+      {
+        // cancelled by a new run
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("DNS check failed", exception);
+      }
+      finally
+      {
+        if (ReferenceEquals(_dnsCts, cts))
+        {
+          _dnsCts = null;
+          IsCheckingDns = false;
+        }
+        cts.Dispose();
+      }
+    }
+
+    public bool CanCheckDns
+    {
+      get { return Client != null && !IsCheckingDns && !string.IsNullOrWhiteSpace(Entity.Hostname); }
+    }
+
+    protected override Task OnDeactivateAsync(bool close, CancellationToken cancellationToken)
+    {
+      if (close)
+        _dnsCts?.Cancel();
+      return base.OnDeactivateAsync(close, cancellationToken);
+    }
 
 
     // live traffic counters of the connected server, filled by WebsitesViewModel while
@@ -222,18 +458,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     /// Name of the CNAME record to add to the DNS zone of the website hostname
     /// for dns-01 validation, e.g. _acme-challenge.www.example.com
     /// </summary>
-    public string DnsCnameName
-    {
-      get
-      {
-        var hostname = (Entity.Hostname ?? "").Trim().TrimEnd('.');
-        if (hostname.StartsWith("*."))
-          hostname = hostname.Substring(2);
-        if (hostname.Length == 0)
-          return "";
-        return $"_acme-challenge.{hostname}";
-      }
-    }
+    public string DnsCnameName => DnsCheckSession.AcmeCnameName(Entity.Hostname);
 
     /// <summary>
     /// Target of the CNAME record: the acme challenge label computed by the

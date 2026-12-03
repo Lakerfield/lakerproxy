@@ -137,6 +137,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     private async Task<bool> EditInWindow(EntityVm entityVm)
     {
+      // the editor needs the client for its own dns check
+      entityVm.Client = Client;
       var windowManager = IoC.Get<IWindowManager>();
       if (await windowManager.ShowDialogAsync(entityVm) == true)
         return true;
@@ -766,37 +768,18 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       {
         var targets = SelectedEntities.Count > 1 ? SelectedEntities.ToList() : Entities.ToList();
 
-        var servers = await Client.ServerGet();
-        var checker = new DnsChecker();
+        var session = await DnsCheckSession.CreateAsync(Client, ct);
 
-        // expected set: addresses of every server hostname, keyed by server name (Website.Servers holds names)
-        var serverAddresses = new Dictionary<string, IReadOnlyList<IPAddress>>(StringComparer.OrdinalIgnoreCase);
-        await Task.WhenAll(servers.Select(async server =>
-        {
-          var addresses = await checker.ResolveServerAsync(server.Hostname, ct);
-          lock (serverAddresses)
-            serverAddresses[server.Name] = addresses;
-        }));
-        var proxyServerNames = servers
-          .Where(s => s.Services.HasFlag(ServerServices.Proxy))
-          .Select(s => s.Name)
-          .ToList();
-
-        var probeLabel = DnsChecker.NewProbeLabel();
         var pending = new List<EntityVm>();
         foreach (var vm in targets)
         {
-          var skipReason = SkipReason(vm.Entity);
+          var skipReason = DnsCheckSession.SkipReason(vm.Entity);
           if (skipReason != null)
           {
-            vm.DnsV4 = DnsCheckResult.Skipped(AddressFamily.InterNetwork, skipReason);
-            vm.DnsV6 = DnsCheckResult.Skipped(AddressFamily.InterNetworkV6, skipReason);
-            vm.Dnssec = DnssecCheckResult.Skipped(skipReason);
+            vm.SetDnsSkipped(skipReason);
             continue;
           }
-          vm.DnsV4 = DnsCheckResult.Checking(AddressFamily.InterNetwork);
-          vm.DnsV6 = DnsCheckResult.Checking(AddressFamily.InterNetworkV6);
-          vm.Dnssec = DnssecCheckResult.Checking();
+          vm.SetDnsChecking();
           pending.Add(vm);
         }
 
@@ -806,45 +789,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
           await semaphore.WaitAsync(ct);
           try
           {
-            var names = DnsChecker.NamesToCheck(vm.Entity.Hostname, vm.Entity.Scope, probeLabel);
-            var serverNames = vm.Entity.Servers.Count > 0 ? vm.Entity.Servers : proxyServerNames;
-            var expected = serverNames
-              .SelectMany(name => serverAddresses.TryGetValue(name, out var addresses)
-                ? addresses.Select(ip => (Server: name, Ip: ip))
-                : Enumerable.Empty<(string Server, IPAddress Ip)>())
-              .ToList();
-
-            var v4 = checker.CheckAsync(names, vm.Entity.Scope, AddressFamily.InterNetwork, expected, ct);
-            var v6 = checker.CheckAsync(names, vm.Entity.Scope, AddressFamily.InterNetworkV6, expected, ct);
-            await Task.WhenAll(v4, v6);
-
-            // dnssec verdict comes from the same answers (DO bit is set on every query)
-            var dnssec = await checker.EvaluateDnssecAsync(vm.Entity.Hostname, v4.Result.Lookups.Concat(v6.Result.Lookups).ToList(), ct);
-
-            OnUIThread(() =>
-            {
-              vm.DnsV4 = v4.Result;
-              vm.DnsV6 = v6.Result;
-              vm.Dnssec = dnssec;
-            });
-          }
-          catch (OperationCanceledException)
-          {
-            OnUIThread(() =>
-            {
-              vm.DnsV4 = null;
-              vm.DnsV6 = null;
-              vm.Dnssec = null;
-            });
-          }
-          catch (Exception exception)
-          {
-            OnUIThread(() =>
-            {
-              vm.DnsV4 = DnsCheckResult.Failed(AddressFamily.InterNetwork, exception.Message);
-              vm.DnsV6 = DnsCheckResult.Failed(AddressFamily.InterNetworkV6, exception.Message);
-              vm.Dnssec = DnssecCheckResult.Failed(exception.Message);
-            });
+            await vm.RunDnsCheck(session, ct);
           }
           finally
           {
@@ -874,17 +819,6 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     public bool CanCheckDns
     {
       get { return !IsCheckingDns; }
-    }
-
-    private static string SkipReason(Entity entity)
-    {
-      if (entity.Kind == WebsiteKind.Offline)
-        return "website is offline";
-      if (string.Equals(DnsChecker.Normalize(entity.Hostname), "localhost", StringComparison.OrdinalIgnoreCase))
-        return "localhost";
-      if (string.IsNullOrWhiteSpace(entity.Hostname))
-        return "no hostname";
-      return null;
     }
 
 

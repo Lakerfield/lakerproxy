@@ -109,10 +109,22 @@ namespace LakerProxy.ProxyPlayground.Tools.DnsCheck
     }
 
 
-    public async Task<DnsLookup> LookupAsync(string name, AddressFamily family, CancellationToken ct)
+    public Task<DnsLookup> LookupAsync(string name, AddressFamily family, CancellationToken ct)
     {
       var queryType = family == AddressFamily.InterNetworkV6 ? QueryType.AAAA : QueryType.A;
+      return LookupAsync(name, family, queryType, ct);
+    }
 
+    /// <summary>
+    /// CNAME query: the chain is in CnameChain, Records stays empty
+    /// </summary>
+    public Task<DnsLookup> LookupCnameAsync(string name, CancellationToken ct)
+    {
+      return LookupAsync(name, AddressFamily.InterNetwork, QueryType.CNAME, ct);
+    }
+
+    private async Task<DnsLookup> LookupAsync(string name, AddressFamily family, QueryType queryType, CancellationToken ct)
+    {
       try
       {
         return await LookupAsync(_publicClient, name, family, queryType, ct);
