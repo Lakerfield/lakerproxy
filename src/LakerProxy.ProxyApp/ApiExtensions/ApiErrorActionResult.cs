@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Lakerfield;
 using LakerProxy.WebApi.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -18,12 +19,21 @@ namespace LakerProxy.ProxyApp.ApiExtensions
 
     public ApiErrorActionResult(Exception exception)
     {
-      _result = new ApiError(
-        "/",
-        "/errors/generic",
-        "Unexpected exception",
-        StatusCodes.Status500InternalServerError,
-        $"{exception.Message}");
+      // validation failures raised by the controllers are the caller's problem, not a server error
+      var invalidRequest = exception is OperationAbortedException or ArgumentException;
+      _result = invalidRequest
+        ? new ApiError(
+          "/",
+          "/errors/invalid-request",
+          "Invalid request",
+          StatusCodes.Status400BadRequest,
+          $"{exception.Message}")
+        : new ApiError(
+          "/",
+          "/errors/generic",
+          "Unexpected exception",
+          StatusCodes.Status500InternalServerError,
+          $"{exception.Message}");
     }
 
     public async Task ExecuteResultAsync(ActionContext context)

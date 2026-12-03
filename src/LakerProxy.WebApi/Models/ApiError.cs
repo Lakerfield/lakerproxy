@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace LakerProxy.WebApi.Models
 {
@@ -23,6 +24,12 @@ namespace LakerProxy.WebApi.Models
     //  "detail": "Authentication failed due to incorrect username or password.",
     //  "instance": "/login/log/abc123"
     //}
+
+    [JsonConstructor]
+    public ApiError()
+    {
+      Context = new List<ApiErrorContext>();
+    }
 
     public ApiError(
       string instance,

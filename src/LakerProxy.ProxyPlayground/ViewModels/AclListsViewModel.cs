@@ -88,22 +88,15 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
 
+    private Task<Entity> EditAndSave(EntityVm entityVm, Func<Entity, Task<Entity>> save, string failedTitle)
+    {
+      return EditAndSave(entityVm, EditInWindow, vm => save(vm.Entity), vm => vm.Clone(), failedTitle);
+    }
+
     public async void New()
     {
-      var entity = new EntityVm(new Entity());
-      if (!await EditInWindow(entity))
+      if (await EditAndSave(new EntityVm(new Entity()), Client.AclListPost, "Create failed") == null)
         return;
-
-      FormEnabled = false;
-      try
-      {
-        await Client.AclListPost(entity.Entity);
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Create failed", exception);
-      }
-      FormEnabled = true;
       Refresh();
     }
 
@@ -115,20 +108,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (entityVm == null)
         return;
 
-      var copy = entityVm.Clone();
-      if (!await EditInWindow(copy))
+      if (await EditAndSave(entityVm.Clone(), Client.AclListPut, "Update failed") == null)
         return;
-
-      FormEnabled = false;
-      try
-      {
-        await Client.AclListPut(copy.Entity);
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Update failed", exception);
-      }
-      FormEnabled = true;
       Refresh();
     }
 
@@ -149,19 +130,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       copy.Entity.Id = "";
       copy.Entity.Name = "";
       copy.Entity.UsedBy.Clear();
-      if (!await EditInWindow(copy))
+      if (await EditAndSave(copy, Client.AclListPost, "Create failed") == null)
         return;
-
-      FormEnabled = false;
-      try
-      {
-        await Client.AclListPost(copy.Entity);
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Create failed", exception);
-      }
-      FormEnabled = true;
       Refresh();
     }
 

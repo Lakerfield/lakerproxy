@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using Caliburn.Micro;
 using LakerProxy.ProxyPlayground.Settings;
 
@@ -22,7 +24,39 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
     }
 
-    
+    /// <summary>
+    /// Shows an editor until the save succeeds or the user cancels. A failed save (e.g. a server
+    /// validation error) shows the message and reopens the editor with the edits kept, so nothing
+    /// typed is lost. A closed dialog screen is not shown again, hence the clone for the retry.
+    /// Returns the saved entity, or null when cancelled.
+    /// </summary>
+    protected async Task<TResult> EditAndSave<TVm, TResult>(
+      TVm editor,
+      Func<TVm, Task<bool>> showEditor,
+      Func<TVm, Task<TResult>> save,
+      Func<TVm, TVm> clone,
+      string failedTitle)
+      where TResult : class
+    {
+      while (await showEditor(editor))
+      {
+        FormEnabled = false;
+        try
+        {
+          return await save(editor);
+        }
+        catch (Exception exception)
+        {
+          App.ShowException(failedTitle, exception);
+        }
+        finally
+        {
+          FormEnabled = true;
+        }
+        editor = clone(editor);
+      }
+      return null;
+    }
   }
 
   public class BaseTabViewModel<T> : TabBaseViewModel where T : EtradeBase<T>

@@ -104,7 +104,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/apiuser");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<ApiUser>>(_jsonSerializerOptions);
       return results;
     }
@@ -114,7 +114,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/apiuser/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<ApiUser>(_jsonSerializerOptions);
       return result;
     }
@@ -124,9 +124,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, $"/api/v1/apiuser", apiUser);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<ApiUser>(_jsonSerializerOptions);
       return result;
     }
@@ -136,7 +134,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Put, $"/api/v1/apiuser/{apiUser.Id}", apiUser);
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<ApiUser>(_jsonSerializerOptions);
       return result;
     }
@@ -146,7 +144,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Delete, $"/api/v1/apiuser/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
     }
 
     #endregion
@@ -158,7 +156,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/acllist");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<AclList>>(_jsonSerializerOptions);
       return results;
     }
@@ -168,7 +166,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/acllist/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
       return result;
     }
@@ -178,8 +176,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, "/api/v1/acllist", aclList);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
       return result;
     }
@@ -189,8 +186,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Put, $"/api/v1/acllist/{aclList.Id}", aclList);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AclList>(_jsonSerializerOptions);
       return result;
     }
@@ -203,8 +199,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Delete, $"/api/v1/acllist/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
     }
 
     #endregion
@@ -216,7 +211,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/acmeaccount");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<AcmeAccount>>(_jsonSerializerOptions);
       return results;
     }
@@ -226,7 +221,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/acmeaccount/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AcmeAccount>(_jsonSerializerOptions);
       return result;
     }
@@ -236,9 +231,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, $"/api/v1/acmeaccount", acmeAccount);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AcmeAccount>(_jsonSerializerOptions);
       return result;
     }
@@ -248,9 +241,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Put, $"/api/v1/acmeaccount/{acmeAccount.Id}", acmeAccount);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<AcmeAccount>(_jsonSerializerOptions);
       return result;
     }
@@ -268,7 +259,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/traffic");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<ServerTraffic>(_jsonSerializerOptions);
       return result;
     }
@@ -278,7 +269,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/server");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<Server>>(_jsonSerializerOptions);
       return results;
     }
@@ -288,7 +279,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/server/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Server>(_jsonSerializerOptions);
       return result;
     }
@@ -298,9 +289,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, $"/api/v1/server", server);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Server>(_jsonSerializerOptions);
       return result;
     }
@@ -310,9 +299,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Put, $"/api/v1/server/{server.Id}", server);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Server>(_jsonSerializerOptions);
       return result;
     }
@@ -326,7 +313,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/certificate/{domain}/{name}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Certificate>(_jsonSerializerOptions);
       return result;
     }
@@ -336,7 +323,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/websitecertificate/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Certificate>(_jsonSerializerOptions);
       return result;
     }
@@ -349,8 +336,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, $"/api/v1/websitecertificate/{id}", certificate);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Certificate>(_jsonSerializerOptions);
       return result;
     }
@@ -364,7 +350,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, "/api/v1/website");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<Website>>(_jsonSerializerOptions);
       return results;
     }
@@ -374,7 +360,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/website/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
     }
@@ -384,9 +370,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Post, $"/api/v1/website", website);
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
     }
@@ -396,7 +380,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Put, $"/api/v1/website/{website.Id}", website);
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
     }
@@ -406,7 +390,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Delete, $"/api/v1/website/{id}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
     }
 
     public async Task<Website> WebsiteUploadWebsiteData(string id, string fileName, byte[] zipData)
@@ -420,8 +404,7 @@ namespace LakerProxy.WebApi
       request.Content = multiPart;
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
     }
@@ -434,8 +417,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/website/{id}/websitedata");
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
 
       var disposition = response.Content.Headers.ContentDisposition;
       var fileName = (disposition?.FileNameStar ?? disposition?.FileName ?? "").Trim('"');
@@ -451,8 +433,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Delete, $"/api/v1/website/{id}/websitedata");
 
       var response = await _httpClient.SendAsync(request);
-      if (!response.IsSuccessStatusCode)
-        throw new WebException(await response.Content.ReadAsStringAsync());
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var result = await response.Content.ReadFromJsonAsync<Website>(_jsonSerializerOptions);
       return result;
     }
@@ -472,7 +453,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/log{query}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<LogEntry>>(_jsonSerializerOptions);
       return results;
     }
@@ -489,7 +470,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/log/stream?history={history}");
 
       using var response = await StreamingHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       onConnected?.Invoke();
 
       using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -543,7 +524,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/acmelog{query}");
 
       var response = await _httpClient.SendAsync(request);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       var results = await response.Content.ReadFromJsonAsync<List<AcmeLogEntry>>(_jsonSerializerOptions);
       return results;
     }
@@ -565,7 +546,7 @@ namespace LakerProxy.WebApi
       var request = CreateRequest(HttpMethod.Get, $"/api/v1/acmelog/stream{query}");
 
       using var response = await StreamingHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-      response.EnsureSuccessStatusCode();
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
       onConnected?.Invoke();
 
       using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

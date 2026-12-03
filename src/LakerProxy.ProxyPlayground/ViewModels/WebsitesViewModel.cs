@@ -146,24 +146,18 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
 
+    private Task<Entity> EditAndSave(EntityVm entityVm, Func<Entity, Task<Entity>> save, string failedTitle)
+    {
+      return EditAndSave(entityVm, EditInWindow, vm => save(vm.Entity), vm => vm.Clone(), failedTitle);
+    }
+
     public async void New()
     {
-      var entity = new EntityVm(new Entity());
-      if (!await EditInWindow(entity))
+      var newEntity = await EditAndSave(new EntityVm(new Entity()), Client.WebsitePost, "Create failed");
+      if (newEntity == null)
         return;
 
-      FormEnabled = false;
-      try
-      {
-        var newEntity = await Client.WebsitePost(entity.Entity);
-
-        Entities.Add(new EntityVm(newEntity));
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Create failed", exception);
-      }
-      FormEnabled = true;
+      Entities.Add(new EntityVm(newEntity));
       Refresh();
     }
 
@@ -175,22 +169,11 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (entityVm == null)
         return;
 
-      var copy = entityVm.Clone();
-      if (!await EditInWindow(copy))
+      var newEntity = await EditAndSave(entityVm.Clone(), Client.WebsitePut, "Update failed");
+      if (newEntity == null)
         return;
 
-      FormEnabled = false;
-      try
-      {
-        var newEntity = await Client.WebsitePut(copy.Entity);
-
-        Entities.Add(new EntityVm(newEntity));
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Update failed", exception);
-      }
-      FormEnabled = true;
+      Entities.Add(new EntityVm(newEntity));
       Refresh();
     }
 
@@ -207,22 +190,11 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (original == null)
         return;
 
-      var copy = original.Clone();
-      if (!await EditInWindow(copy))
+      var newEntity = await EditAndSave(original.Clone(), Client.WebsitePost, "Create failed");
+      if (newEntity == null)
         return;
 
-      FormEnabled = false;
-      try
-      {
-        var newEntity = await Client.WebsitePost(copy.Entity);
-
-        Entities.Add(new EntityVm(newEntity));
-      }
-      catch (Exception exception)
-      {
-        App.ShowException("Create failed", exception);
-      }
-      FormEnabled = true;
+      Entities.Add(new EntityVm(newEntity));
       Refresh();
     }
 
