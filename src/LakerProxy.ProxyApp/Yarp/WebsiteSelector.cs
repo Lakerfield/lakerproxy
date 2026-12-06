@@ -12,7 +12,6 @@ using System.Threading.Tasks;
 using Lakerfield;
 using Lakerfield.Runtime;
 using LakerProxy.Models;
-using LakerProxy.ProxyApp.Features;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
@@ -41,6 +40,8 @@ namespace LakerProxy.ProxyApp.Yarp
         .UseMiddleware<WebsiteContextSelectMiddleware>()
         .UseWebsiteTraffic()
         .UseAcmeServerCertificate()
+        // after the acme handler: http-01 validation requests must reach a filtered website
+        .UseWebsiteFilter()
         .MapWhen(context =>
         {
           // DomainWithWww
@@ -153,8 +154,7 @@ namespace LakerProxy.ProxyApp.Yarp
         name => Console.WriteLine($"ACL:         {website.Hostname} references unknown acl list '{AclLabel.Format(name)}'"));
       foreach (var entry in entries)
       {
-        var address = AclEntry.StripComment(entry);
-        if (IPNetwork2::System.Net.IPNetwork2.TryParse(address, out var network))
+        if (AclNetwork.TryParse(entry, out var network))
           networks.Add(network);
         else
           Console.WriteLine($"ACL:         {website.Hostname} has an invalid acl entry '{entry}'");
@@ -190,6 +190,34 @@ namespace LakerProxy.ProxyApp.Yarp
       catch (Exception e)
       {
         Console.WriteLine(e);
+      }
+    }
+
+    /// <summary>
+    /// What the acl filter of this website decides for a remote address. An unknown address
+    /// never matches the acl, so it is refused by the allow filters.
+    /// </summary>
+    public FilterResult EvaluateFilter(IPAddress? ip)
+    {
+      if (Filter is not (FilterKind.AllowAcl or FilterKind.BlockAcl or FilterKind.AllowAclRedirect or FilterKind.BlockAclRedirect))
+        return FilterResult.Allow;
+
+      if (ip != null && ip.IsIPv4MappedToIPv6)
+        ip = ip.MapToIPv4();
+
+      var matched = ip != null && FilterAcl.Any(acl => acl.Contains(ip));
+      switch (Filter)
+      {
+        case FilterKind.AllowAcl:
+          return matched ? FilterResult.Allow : FilterResult.Block;
+        case FilterKind.AllowAclRedirect:
+          return matched ? FilterResult.Allow : FilterResult.Redirect;
+        case FilterKind.BlockAcl:
+          return matched ? FilterResult.Block : FilterResult.Allow;
+        case FilterKind.BlockAclRedirect:
+          return matched ? FilterResult.Redirect : FilterResult.Allow;
+        default:
+          return FilterResult.Allow;
       }
     }
 
@@ -345,48 +373,14 @@ namespace LakerProxy.ProxyApp.Yarp
 
       var websiteContext = GetByHostname(sniHostname);
 
-      var filter = websiteContext?.Website.Filter ?? FilterKind.None;
-      if (filter != FilterKind.None &&
-          context.Connection.RemoteEndPoint is IPEndPoint ipEndPoint)
+      // early refusal of a blocked address, before any certificate is handed out. The filter
+      // itself is enforced per request by WebsiteFilterMiddleware (which also does the
+      // redirect variants): a connection outlives filter changes and SNI is not the Host header.
+      var remoteIp = (context.Connection?.RemoteEndPoint as IPEndPoint)?.Address;
+      if (websiteContext != null && websiteContext.EvaluateFilter(remoteIp) == FilterResult.Block)
       {
-        var ip = ipEndPoint.Address;
-        if (ip.IsIPv4MappedToIPv6)
-          ip = ip.MapToIPv4();
-
-        var matched = websiteContext.FilterAcl.Any(acl => acl.Contains(ip));
-        if (matched)
-        { // acl matched => check for block filter otherwise allow through
-          if (filter == FilterKind.BlockAcl)
-          {
-            Console.WriteLine($"BLOCKED:     {context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
-            throw new AuthenticationException($"{sniHostname} blocked");
-          }
-          if (filter == FilterKind.BlockAclRedirect)
-          {
-            Console.WriteLine($"BLOCKED-R:   {context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
-            context.Connection.SetTlsConnectionFilter(new TlsConnectionFilterContext()
-            {
-              OverrideWebsiteKind = WebsiteKind.FilterRedirect,
-            });
-          }
-        }
-        else
-        { // acl not matched => block when allow filter otherwise allow through
-          if (filter == FilterKind.AllowAcl)
-          {
-            Console.WriteLine($"DISALLOWED:  {context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
-            throw new AuthenticationException($"{sniHostname} blocked");
-          }
-
-          if (filter == FilterKind.AllowAclRedirect)
-          {
-            Console.WriteLine($"DISALLOWED-R:{context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
-            context.Connection.SetTlsConnectionFilter(new TlsConnectionFilterContext()
-            {
-              OverrideWebsiteKind = WebsiteKind.FilterRedirect,
-            });
-          }
-        }
+        Console.WriteLine($"{(websiteContext.Filter == FilterKind.AllowAcl ? "DISALLOWED:  " : "BLOCKED:     ")}{context?.ClientHelloInfo.ServerName} ${context?.Connection?.RemoteEndPoint}");
+        throw new AuthenticationException($"{sniHostname} blocked");
       }
 
       var certificateContext = websiteContext?.CertificateContext;

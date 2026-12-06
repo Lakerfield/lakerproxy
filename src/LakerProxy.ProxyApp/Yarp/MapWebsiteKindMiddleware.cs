@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using LakerProxy.ProxyApp.Features;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -55,17 +54,9 @@ namespace LakerProxy.ProxyApp.Yarp
       }
 
       var kind = WebsiteKind.Offline;
-      var filter = context.GetTlsConnectionFilter();
-      if (filter != null && filter.OverrideWebsiteKind.HasValue)
-      {
-        kind = filter.OverrideWebsiteKind.Value;
-      }
-      else
-      {
-        var website = context.GetWebsite();
-        if (website != null)
-          kind = website.Website.Kind;
-      }
+      var website = context.GetWebsite();
+      if (website != null)
+        kind = website.Website.Kind;
 
       if (_options.TryGetValue(kind, out var branch))
       {

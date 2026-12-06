@@ -1,4 +1,3 @@
-extern alias IPNetwork2;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -199,7 +198,7 @@ namespace LakerProxy.ProxyApp.Controllers
       {
         if (AclLabel.TryParse(entry, out _))
           return GenerateErrorBadRequest("entries", $"'{entry}' is not allowed: an acl list cannot reference another list");
-        if (!IPNetwork2::System.Net.IPNetwork2.TryParse(entry, out _))
+        if (!Yarp.AclNetwork.TryParse(entry, out _))
           return GenerateErrorBadRequest("entries", $"Cannot parse '{entry}' as ip address or cidr range");
       }
 

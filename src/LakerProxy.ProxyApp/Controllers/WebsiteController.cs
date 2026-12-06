@@ -1,4 +1,3 @@
-extern alias IPNetwork2;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -168,7 +167,7 @@ namespace LakerProxy.ProxyApp.Controllers
           continue;
         }
 
-        if (!IPNetwork2::System.Net.IPNetwork2.TryParse(acl, out var network))
+        if (!Yarp.AclNetwork.TryParse(acl, out _))
           throw new OperationAbortedException($"Cannot parse FilterAcl {acl}");
         result.Add(line);
       }
