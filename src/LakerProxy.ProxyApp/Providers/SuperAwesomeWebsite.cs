@@ -78,6 +78,31 @@ namespace LakerProxy.ProxyApp.Providers
       var context = _httpContextAccessor.HttpContext;
       var path = subpath.TrimStart('/');
 
+      // pick the variant first: the response headers are only set for a file that is served,
+      // otherwise the 404 for a missing .js would go out with a one year Cache-Control
+      IFileInfo file = null;
+      string contentEncoding = null;
+      if (context.Request.Headers.TryGetValue("Accept-Encoding", out var encodings))
+      {
+        if (encodings.Any(encoding => encoding.Contains("br")))
+        {
+          file = GetFile(path + ".br");
+          if (file != null)
+            contentEncoding = "br";
+        }
+
+        if (file == null && encodings.Any(encoding => encoding.Contains("gzip")))
+        {
+          file = GetFile(path + ".gz");
+          if (file != null)
+            contentEncoding = "gzip";
+        }
+      }
+
+      file ??= GetFile(path);
+      if (file == null)
+        return new NotFoundVirtualFile(path);
+
       if (path.EndsWith(".js"))
       {
         if (path.EndsWith("service-worker.js"))
@@ -98,33 +123,12 @@ namespace LakerProxy.ProxyApp.Providers
         context.Response.Headers[HeaderNames.CacheControl] = "no-store";
       }
 
-      if (context.Request.Headers.TryGetValue("Accept-Encoding", out var encodings))
-      {
-        if (encodings.Any(encoding => encoding.Contains("br")))
-        {
-          var file = GetFile(path + ".br");
-          if (file != null && file.Exists)
-          {
-            context.Response.Headers["X-File"] = "Brotli version served";
-            context.Response.Headers[HeaderNames.ContentEncoding] = "br";
-            return file;
-          }
-        }
-
-        if (encodings.Any(encoding => encoding.Contains("gzip")))
-        {
-          var file = GetFile(path + ".gz");
-          if (file != null && file.Exists)
-          {
-            context.Response.Headers["X-File"] = "Gzip version served";
-            context.Response.Headers[HeaderNames.ContentEncoding] = "gzip";
-            return file;
-          }
-        }
-      }
-
-      context.Response.Headers["X-File"] = "Default version served";
-      return GetFile(path) ?? new NotFoundVirtualFile(path);
+      if (contentEncoding != null)
+        context.Response.Headers[HeaderNames.ContentEncoding] = contentEncoding;
+#if DEBUG
+      context.Response.Headers["X-File"] = $"{contentEncoding} version served";
+#endif
+      return file;
     }
 
     private IFileInfo GetFile(string path)

@@ -27,6 +27,7 @@ namespace LakerProxy.ProxyApp.BackgroundServices
     private readonly AppServices _services;
     private readonly WebsiteSelector _websiteSelector;
     private readonly LetsEncryptTrigger _letsEncryptTrigger;
+    private readonly Providers.SuperAwesomeFileProvider _staticSiteFiles;
     private readonly InMemoryConfigProvider _proxyConfigProvider;
     private readonly ILogger<CurrentService> _logger;
 
@@ -35,11 +36,13 @@ namespace LakerProxy.ProxyApp.BackgroundServices
       WebsiteSelector websiteSelector,
       IProxyConfigProvider proxyConfigProvider,
       LetsEncryptTrigger letsEncryptTrigger,
+      Providers.SuperAwesomeFileProvider staticSiteFiles,
       ILogger<CurrentService> logger)
     {
       _services = services;
       _websiteSelector = websiteSelector;
       _letsEncryptTrigger = letsEncryptTrigger;
+      _staticSiteFiles = staticSiteFiles;
       _proxyConfigProvider = (proxyConfigProvider as InMemoryConfigProvider) ?? throw new ArgumentOutOfRangeException(nameof(proxyConfigProvider));
       _logger = logger;
 
@@ -73,6 +76,7 @@ namespace LakerProxy.ProxyApp.BackgroundServices
 
             UpdateProxy(pair.websites.Items);
             _websiteSelector.Reload(pair.websites.Items, aclListsByName);
+            _staticSiteFiles.Retain(pair.websites.Items.Values.Select(w => w.WebsiteData));
             _letsEncryptTrigger.Trigger();
           },
           exception =>

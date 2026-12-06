@@ -15,27 +15,28 @@ namespace LakerProxy.ProxyApp.Providers
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly AppServices _services;
 
-    private readonly Dictionary<ShortGuid, ValueTask<SuperAwesomeWebsite>> _websites;
+    private readonly Dictionary<ShortGuid, Task<SuperAwesomeWebsite>> _websites;
 
     public SuperAwesomeFileProvider(IHttpContextAccessor httpContextAccessor, AppServices services)
     {
       _httpContextAccessor = httpContextAccessor;
       _services = services;
 
-      _websites = new Dictionary<ShortGuid, ValueTask<SuperAwesomeWebsite>>();
+      _websites = new Dictionary<ShortGuid, Task<SuperAwesomeWebsite>>();
     }
 
-    private ValueTask<SuperAwesomeWebsite> GetWebsite()
+    private Task<SuperAwesomeWebsite> GetWebsite()
     {
       var websiteDataId = _httpContextAccessor.HttpContext?.GetWebsite()?.Website.WebsiteData ?? ShortGuid.Empty;
       return GetWebsite(websiteDataId);
     }
 
-    private ValueTask<SuperAwesomeWebsite> GetWebsite(ShortGuid websiteDataId)
+    private Task<SuperAwesomeWebsite> GetWebsite(ShortGuid websiteDataId)
     {
       lock (_websites)
       {
-        if (_websites.TryGetValue(websiteDataId, out var website))
+        // a failed load (database hiccup, corrupt zip) is not kept: the next request tries again
+        if (_websites.TryGetValue(websiteDataId, out var website) && !website.IsFaulted && !website.IsCanceled)
           return website;
 
         website = GenerateWebsite();
@@ -43,10 +44,29 @@ namespace LakerProxy.ProxyApp.Providers
         return website;
       }
 
-      async ValueTask<SuperAwesomeWebsite> GenerateWebsite()
+      async Task<SuperAwesomeWebsite> GenerateWebsite()
       {
         var data = await _services.WebsiteData().GetById(websiteDataId);
         return SuperAwesomeWebsite.Create(data, _httpContextAccessor);
+      }
+    }
+
+    /// <summary>
+    /// Drops the unpacked sites no website points to any more. Every upload is a new
+    /// WebsiteData document, so without this the previous versions stay in memory forever.
+    /// </summary>
+    public void Retain(IEnumerable<ShortGuid> websiteDataIdsInUse)
+    {
+      var inUse = new HashSet<ShortGuid>(websiteDataIdsInUse);
+      lock (_websites)
+      {
+        var unused = new List<ShortGuid>();
+        foreach (var id in _websites.Keys)
+          if (!inUse.Contains(id))
+            unused.Add(id);
+
+        foreach (var id in unused)
+          _websites.Remove(id);
       }
     }
 
