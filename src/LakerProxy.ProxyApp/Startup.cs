@@ -225,9 +225,42 @@ namespace LakerProxy.ProxyApp
       staticSiteApp.RunStaticSiteNotFound(staticSiteFiles);
       var staticSiteBranch = staticSiteApp.Build();
 
+      // Not-found branch
+      RequestDelegate notFound = async context =>
+      {
+        context.Response.StatusCode = 404;
+#if DEBUG
+        await context.Response.CompleteWithTextAsync($"404 - Proxy server alive. No upstream configured. Timestamp={DateTime.Now:O}; Host={Environment.MachineName}; GitHash={EnvironmentHelper.GitHash}");
+#else
+        await context.Response.CompleteWithTextAsync($"404 - Proxy server alive. No upstream configured. Timestamp={DateTime.Now:O}; Host={Environment.MachineName}");
+#endif
+      };
+
+      // Proxy-api branch: the management api (the controllers) lives in its own sub-pipeline
+      // with its own router, so it only answers on a website of kind ProxyApi. Mapped next to
+      // the reverse proxy the controller routes would match on every forwarded hostname and
+      // win from YARP's catch-all route.
+      var proxyApiApp = app.New();
+      proxyApiApp.UseRouting();
+      proxyApiApp.UseEndpoints(endpoints =>
+      {
+        endpoints.MapControllers();
+      });
+#if DEBUG
+      proxyApiApp.UseSwagger();
+      proxyApiApp.UseSwaggerUI(c =>
+      {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "LakerProxy-API-v1");
+      });
+#endif
+      proxyApiApp.Run(notFound);
+      var proxyApiBranch = proxyApiApp.Build();
+
       app.MapWebsiteKind(
 
         (WebsiteKind.StaticSite, staticSiteBranch),
+
+        (WebsiteKind.ProxyApi, proxyApiBranch),
 
         (WebsiteKind.Redirect, async (context) => {
           var website = context.GetWebsite();
@@ -281,26 +314,9 @@ namespace LakerProxy.ProxyApp
       app.UseEndpoints(endpoints =>
       {
         endpoints.MapReverseProxy();
-        endpoints.MapControllers();
       });
 
-#if DEBUG
-      app.UseSwagger();
-      app.UseSwaggerUI(c =>
-      {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "LakerProxy-API-v1");
-      });
-#endif
-
-      app.Run(async context =>
-      {
-        context.Response.StatusCode = 404;
-#if DEBUG
-        await context.Response.CompleteWithTextAsync($"404 - Proxy server alive. No upstream configured. Timestamp={DateTime.Now:O}; Host={Environment.MachineName}; GitHash={EnvironmentHelper.GitHash}");
-#else
-        await context.Response.CompleteWithTextAsync($"Proxy server alive. No upstream configured. Timestamp={DateTime.Now:O}; Host={Environment.MachineName}");
-#endif
-      });
+      app.Run(notFound);
 
     }
   }
