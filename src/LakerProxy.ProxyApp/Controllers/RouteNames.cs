@@ -44,6 +44,10 @@ namespace LakerProxy.ProxyApp.Controllers
     public const string WebsiteDelete = nameof(WebsiteDelete);
 
     public const string TrafficGet = nameof(TrafficGet);
+    public const string TrafficStreamRequests = nameof(TrafficStreamRequests);
+    public const string TrafficGetBlocks = nameof(TrafficGetBlocks);
+    public const string TrafficBlock = nameof(TrafficBlock);
+    public const string TrafficUnblock = nameof(TrafficUnblock);
 
     public const string Obsolete = nameof(Obsolete);
   }

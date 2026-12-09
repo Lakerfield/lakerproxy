@@ -25,6 +25,8 @@ public sealed class BlocklistFeedRefreshService : BackgroundService
   private readonly HttpClient _httpClient;
 
   private readonly Dictionary<string, string[]> _lastFeedLines = new();
+  private readonly Dictionary<string, DateTime> _lastSuccessUtc = new();
+  private readonly Dictionary<string, string> _lastError = new();
 
   public BlocklistFeedRefreshService(
     BlocklistFeedLoader loader,
@@ -63,6 +65,8 @@ public sealed class BlocklistFeedRefreshService : BackgroundService
         {
           var content = await _httpClient.GetStringAsync(url, stoppingToken);
           _lastFeedLines[url] = content.Split('\n');
+          _lastSuccessUtc[url] = DateTime.UtcNow;
+          _lastError.Remove(url);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -70,13 +74,19 @@ public sealed class BlocklistFeedRefreshService : BackgroundService
         }
         catch (Exception exception)
         {
+          _lastError[url] = exception.Message;
           _logger.LogWarning(exception, "Blocklist feed download failed for {Url}, last content kept", url);
         }
       }
 
       try
       {
-        var count = _loader.ReloadFromFeeds(_lastFeedLines.Values);
+        // every configured feed, also one that never downloaded: its status is shown too
+        var count = _loader.ReloadFromFeeds(urls.Select(url => new BlocklistFeedContent(
+          url,
+          _lastFeedLines.TryGetValue(url, out var lines) ? lines : Array.Empty<string>(),
+          _lastSuccessUtc.TryGetValue(url, out var lastSuccess) ? lastSuccess : null,
+          _lastError.TryGetValue(url, out var lastError) ? lastError : "")));
 
         if (count > 0)
           _logger.LogInformation("Blocklist feeds refreshed: {Count} entries from {Feeds} feed(s)", count, _lastFeedLines.Count);

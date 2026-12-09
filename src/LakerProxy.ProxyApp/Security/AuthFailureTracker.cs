@@ -96,7 +96,8 @@ public sealed class AuthFailureTracker
     }
 
     if (block)
-      _blocklist.Block(address, _options.BlockDuration);
+      _blocklist.Block(address, _options.BlockDuration, BlockSource.AuthFailure,
+        $"{_options.MaxFailures} failed logins on the management api within {_options.FailureWindow.TotalMinutes:0} minutes");
   }
 
   private void Prune(long nowUtcTicks)

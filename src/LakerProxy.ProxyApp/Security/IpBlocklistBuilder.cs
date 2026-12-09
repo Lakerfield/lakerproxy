@@ -92,6 +92,29 @@ public sealed class IpBlocklistBuilder
     }
   }
 
+  /// <summary>
+  /// Like TryAdd, and tells which range the entry became (one of the two), so the caller
+  /// can keep track of where a range came from. Only valid before Build, which sorts the ranges.
+  /// </summary>
+  public bool TryAdd(string ipOrCidr, out Ipv4Range? ipv4, out Ipv6Prefix64Range? ipv6Prefix64)
+  {
+    ipv4 = null;
+    ipv6Prefix64 = null;
+
+    var ipv4Count = _ipv4Ranges.Count;
+    var ipv6Count = _ipv6Prefix64Ranges.Count;
+
+    if (!TryAdd(ipOrCidr, out string? _))
+      return false;
+
+    if (_ipv4Ranges.Count > ipv4Count)
+      ipv4 = _ipv4Ranges[^1];
+    else if (_ipv6Prefix64Ranges.Count > ipv6Count)
+      ipv6Prefix64 = _ipv6Prefix64Ranges[^1];
+
+    return true;
+  }
+
   public IpBlocklistSnapshot Build()
   {
     var ipv4 = MergeIpv4Ranges(_ipv4Ranges);

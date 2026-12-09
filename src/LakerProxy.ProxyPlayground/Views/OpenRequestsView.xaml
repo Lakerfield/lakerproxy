@@ -1,0 +1,72 @@
+<Window x:Class="LakerProxy.ProxyPlayground.Views.OpenRequestsView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1100" Height="560" MinWidth="640" MinHeight="240"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+      <ToggleButton IsChecked="{Binding Paused}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Pause}" ToolTip="Pause: the list stands still, what happens meanwhile is shown when you continue" />
+      <Button x:Name="Clear" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Eraser}" ToolTip="Remove the ended requests from the list" />
+      <CheckBox IsChecked="{Binding ActiveOnly}" Content="Open only" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Show only the requests in progress (websockets, streams, downloads)" />
+
+      <Button x:Name="Block" Content="Block address" Padding="8,2" Margin="24,0,0,0" ToolTip="Refuse the address of the selected request on this server, on all websites, and drop its open requests" />
+      <ComboBox ItemsSource="{Binding BlockDurations}" SelectedItem="{Binding SelectedBlockDuration}" DisplayMemberPath="Name" Width="110" Margin="4,0,0,0" VerticalContentAlignment="Center" />
+      <Button x:Name="BlockedAddresses" Content="Blocked addresses..." Padding="8,2" Margin="4,0,0,0" ToolTip="Show the addresses this server blocks (by hand or after repeated login failures) and lift a block" />
+    </StackPanel>
+
+    <!-- newest on top; rows are updated in place, so sorting (e.g. on address) and selection stay -->
+    <DataGrid ItemsSource="{Binding Requests}"
+              SelectedItem="{Binding SelectedRequest}"
+              SelectionMode="Single"
+              AutoGenerateColumns="False"
+              CanUserAddRows="False"
+              IsReadOnly="True"
+              FontFamily="Consolas"
+              EnableRowVirtualization="True"
+              Grid.Row="1">
+      <DataGrid.Resources>
+        <Style x:Key="CellRightAlign" TargetType="DataGridCell">
+          <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+      </DataGrid.Resources>
+      <!-- ended requests are greyed out, failed ones red; open requests stand out -->
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsActive}" Value="False">
+              <Setter Property="Foreground" Value="Gray" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsError}" Value="True">
+              <Setter Property="Foreground" Value="Firebrick" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Started" Binding="{Binding StartedAt, StringFormat=HH:mm:ss}" SortMemberPath="Id" />
+        <DataGridTextColumn Header="Address" Binding="{Binding RemoteIp}" />
+        <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
+        <DataGridTextColumn Header="Host" Binding="{Binding Host}" />
+        <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" />
+        <DataGridTextColumn Header="Scheme" Binding="{Binding Scheme}" />
+        <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" />
+        <DataGridTextColumn Header="Method" Binding="{Binding Method}" />
+        <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*" />
+        <DataGridTextColumn Header="Time" Binding="{Binding Duration}" SortMemberPath="Seconds" CellStyle="{StaticResource CellRightAlign}" />
+        <DataGridTextColumn Header="In" Binding="{Binding BytesInText}" SortMemberPath="BytesIn" CellStyle="{StaticResource CellRightAlign}" />
+        <DataGridTextColumn Header="Out" Binding="{Binding BytesOutText}" SortMemberPath="BytesOut" CellStyle="{StaticResource CellRightAlign}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <DockPanel Grid.Row="2" Margin="0,6,0,0">
+      <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectionStatus}" Foreground="DimGray" />
+      <TextBlock Text="{Binding Summary}" Foreground="DimGray" />
+    </DockPanel>
+  </Grid>
+</Window>

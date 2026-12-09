@@ -1,0 +1,87 @@
+<Window x:Class="LakerProxy.ProxyPlayground.Views.BlockedAddressesView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="980" Height="520" MinWidth="480" MinHeight="240"
+        WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <Style x:Key="CellRightAlign" TargetType="DataGridCell">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+  </Window.Resources>
+  <Grid Margin="8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+      <Button x:Name="Refresh" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowSync}" ToolTip="Refresh" />
+      <Button x:Name="Unblock" Content="Unblock" Padding="8,2" Margin="8,0,0,0" ToolTip="Lift the block of the selected address (not for feed entries: the feed would bring them back)" />
+    </StackPanel>
+
+    <!-- the blocklist feeds of the server: a failed download is red, its previous content stays in force -->
+    <DataGrid ItemsSource="{Binding Feeds}"
+              Visibility="{Binding HasFeeds, Converter={StaticResource BooleanToVisibilityConverter}}"
+              AutoGenerateColumns="False"
+              CanUserAddRows="False"
+              IsReadOnly="True"
+              FontFamily="Consolas"
+              HeadersVisibility="Column"
+              MaxHeight="130"
+              Margin="0,0,0,6"
+              Grid.Row="1">
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasError}" Value="True">
+              <Setter Property="Foreground" Value="Firebrick" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Feed" Binding="{Binding Url}" Width="*" />
+        <DataGridTextColumn Header="Entries" Binding="{Binding Entries}" CellStyle="{StaticResource CellRightAlign}" />
+        <DataGridTextColumn Header="Last download" Binding="{Binding LastSuccess, StringFormat=yyyy-MM-dd HH:mm}" />
+        <DataGridTextColumn Header="State" Binding="{Binding State}" />
+        <DataGridTextColumn Header="Requests" Binding="{Binding BlockedRequests}" CellStyle="{StaticResource CellRightAlign}" />
+        <DataGridTextColumn Header="Connections" Binding="{Binding BlockedConnections}" CellStyle="{StaticResource CellRightAlign}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <!-- blocks made at runtime (by hand, repeated login failures, suspicious request filter) first,
+         then the entries of the feeds in grey -->
+    <DataGrid ItemsSource="{Binding Addresses}"
+              SelectedItem="{Binding SelectedAddress}"
+              SelectionMode="Single"
+              AutoGenerateColumns="False"
+              CanUserAddRows="False"
+              IsReadOnly="True"
+              FontFamily="Consolas"
+              Grid.Row="2">
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding FromFeed}" Value="True">
+              <Setter Property="Foreground" Value="Gray" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Address" Binding="{Binding Address}" />
+        <DataGridTextColumn Header="Source" Binding="{Binding Source}" />
+        <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*" />
+        <DataGridTextColumn Header="Since" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" />
+        <DataGridTextColumn Header="Blocked until" Binding="{Binding Expires}" SortMemberPath="ExpiresAt" />
+        <!-- refused since the block was made: requests (port 80 and connections that were already open) and tls connections -->
+        <DataGridTextColumn Header="Requests" Binding="{Binding BlockedRequests}" CellStyle="{StaticResource CellRightAlign}" />
+        <DataGridTextColumn Header="Connections" Binding="{Binding BlockedConnections}" CellStyle="{StaticResource CellRightAlign}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <TextBlock Grid.Row="3" Text="{Binding Status}" Foreground="DimGray" Margin="0,6,0,0" TextWrapping="Wrap" />
+  </Grid>
+</Window>

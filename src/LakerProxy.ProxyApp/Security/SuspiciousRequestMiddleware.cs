@@ -25,7 +25,12 @@ public sealed class SuspiciousRequestMiddleware
 
       if (ip is not null)
       {
-        _blocklist.Block(ip, TimeSpan.FromMinutes(30));
+        // the reason is what the list of blocked addresses shows: say which request did it
+        // Host and path come from the sender: cut off, the block keeps this text in memory
+        var reason = $"{context.Request.Method} {context.Request.Host.Host}{context.Request.Path}";
+        if (reason.Length > 200)
+          reason = reason.Substring(0, 200);
+        _blocklist.Block(ip, TimeSpan.FromMinutes(30), BlockSource.SuspiciousRequest, reason);
       }
 
       context.Response.StatusCode = StatusCodes.Status403Forbidden;

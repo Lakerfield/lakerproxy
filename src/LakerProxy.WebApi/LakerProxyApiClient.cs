@@ -264,6 +264,86 @@ namespace LakerProxy.WebApi
       return result;
     }
 
+    /// <summary>
+    /// Opens the live request stream (server-sent events) and yields its events until the
+    /// connection drops or the token is cancelled: a "start" per request already in progress,
+    /// one "live", then every start and end as it happens. Reconnecting is up to the caller.
+    /// </summary>
+    public async IAsyncEnumerable<RequestEvent> TrafficRequestStream(
+      string websiteId = null,
+      Action onConnected = null,
+      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+      var url = "/api/v1/traffic/requests/stream";
+      if (!string.IsNullOrEmpty(websiteId))
+        url += $"?websiteId={Uri.EscapeDataString(websiteId)}";
+      var request = CreateRequest(HttpMethod.Get, url);
+
+      using var response = await StreamingHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      onConnected?.Invoke();
+
+      using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+      using var reader = new StreamReader(stream);
+
+      while (!cancellationToken.IsCancellationRequested)
+      {
+        var line = await reader.ReadLineAsync(cancellationToken);
+        if (line == null)
+          yield break; // server closed the stream
+
+        // every event of this stream is a single data line
+        if (!line.StartsWith("data:", StringComparison.Ordinal))
+          continue;
+
+        var requestEvent = JsonSerializer.Deserialize<RequestEvent>(line.AsSpan(5).TrimStart(), _jsonSerializerOptions);
+        if (requestEvent != null)
+          yield return requestEvent;
+      }
+    }
+
+    /// <summary>
+    /// Refuses an address on the connected server (ipv6: its /64) and drops its open requests.
+    /// Zero minutes: until the server restarts.
+    /// </summary>
+    public async Task<BlockAddressResult> TrafficBlock(string address, int minutes, string reason = null)
+    {
+      var request = CreateRequest(HttpMethod.Post, "/api/v1/traffic/block", new BlockAddressRequest() { Address = address, Minutes = minutes, Reason = reason ?? "" });
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<BlockAddressResult>(_jsonSerializerOptions);
+      return result;
+    }
+
+    /// <summary>
+    /// The blocks in force on the connected server: those made by hand or by the server itself,
+    /// soonest to expire first, then the entries of the blocklist feeds (not of a large feed),
+    /// plus the status and totals of every feed.
+    /// </summary>
+    public async Task<BlockedAddresses> TrafficGetBlocks()
+    {
+      var request = CreateRequest(HttpMethod.Get, "/api/v1/traffic/block");
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<BlockedAddresses>(_jsonSerializerOptions);
+      return result;
+    }
+
+    /// <summary>
+    /// Takes an address as the block list gives it: an ipv4 address or an ipv6 "prefix::/64".
+    /// </summary>
+    public async Task<BlockAddressResult> TrafficUnblock(string address)
+    {
+      var request = CreateRequest(HttpMethod.Delete, $"/api/v1/traffic/block?address={Uri.EscapeDataString(address)}");
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<BlockAddressResult>(_jsonSerializerOptions);
+      return result;
+    }
+
     public async Task<IReadOnlyCollection<Server>> ServerGet()
     {
       var request = CreateRequest(HttpMethod.Get, "/api/v1/server");

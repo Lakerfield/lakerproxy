@@ -882,6 +882,30 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     public TrafficSummaryViewModel TrafficSummary { get; } = new TrafficSummaryViewModel();
 
+    /// <summary>
+    /// The addresses the server blocks, in their own window (not modal)
+    /// </summary>
+    public async void BlockedAddresses()
+    {
+      var windowManager = IoC.Get<IWindowManager>();
+      await windowManager.ShowWindowAsync(new BlockedAddressesViewModel(Client, $"Blocked addresses on {Settings.Omschrijving}"));
+    }
+
+    /// <summary>
+    /// Opens the live request view in its own window (not modal, several can be open):
+    /// of the selected website, or of all websites when no row is selected
+    /// </summary>
+    public async void OpenRequests()
+    {
+      var entity = SelectedEntity?.Entity;
+      var title = entity != null
+        ? $"Live requests of {entity.Hostname}"
+        : $"Live requests on {Settings.Omschrijving}";
+
+      var windowManager = IoC.Get<IWindowManager>();
+      await windowManager.ShowWindowAsync(new OpenRequestsViewModel(Client, entity?.Id, title));
+    }
+
     private async Task TrafficLoop(CancellationToken ct)
     {
       ServerTraffic previous = null;

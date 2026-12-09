@@ -106,6 +106,10 @@ namespace LakerProxy.ProxyApp.Controllers
         () => channel.Writer.TryComplete(),
         TaskPoolScheduler.Default);
 
+      // the heartbeat is a frame like any other, so the loop below only reads the channel
+      using var heartbeat = System.Reactive.Linq.Observable.Interval(HeartbeatInterval)
+        .Subscribe(_ => channel.Writer.TryWrite(": keep-alive\n\n"));
+
       try
       {
         if (history > 0)
@@ -120,20 +124,8 @@ namespace LakerProxy.ProxyApp.Controllers
           await Response.Body.FlushAsync(ct);
         }
 
-        while (!ct.IsCancellationRequested)
+        while (await channel.Reader.WaitToReadAsync(ct))
         {
-          var readTask = channel.Reader.WaitToReadAsync(ct).AsTask();
-          var winner = await Task.WhenAny(readTask, Task.Delay(HeartbeatInterval, ct));
-          if (winner != readTask)
-          {
-            await Response.WriteAsync(": keep-alive\n\n", ct);
-            await Response.Body.FlushAsync(ct);
-            continue;
-          }
-
-          if (!await readTask)
-            break;
-
           while (channel.Reader.TryRead(out var frame))
             await Response.WriteAsync(frame, ct);
           await Response.Body.FlushAsync(ct);

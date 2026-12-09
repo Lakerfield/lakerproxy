@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace LakerProxy.ProxyApp.Security;
@@ -39,6 +40,23 @@ internal sealed class RuntimeBlockIndex<TKey>
   public bool Remove(TKey key)
   {
     return _entries.TryRemove(key, out _);
+  }
+
+  /// <summary>
+  /// The blocks in force; no expiry means until the process ends.
+  /// </summary>
+  public List<(TKey Key, DateTime? ExpiresAtUtc)> GetActive(long nowUtcTicks)
+  {
+    var result = new List<(TKey, DateTime?)>();
+    foreach (var entry in _entries)
+    {
+      var expiresAtUtcTicks = entry.Value;
+      if (expiresAtUtcTicks == PermanentBlock)
+        result.Add((entry.Key, null));
+      else if (expiresAtUtcTicks != CleanupMarker && expiresAtUtcTicks > nowUtcTicks)
+        result.Add((entry.Key, new DateTime(expiresAtUtcTicks, DateTimeKind.Utc)));
+    }
+    return result;
   }
 
   public void RemoveExpired(long nowUtcTicks)

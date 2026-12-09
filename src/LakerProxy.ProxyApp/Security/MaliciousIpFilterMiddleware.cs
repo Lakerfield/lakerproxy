@@ -26,7 +26,7 @@ public sealed class MaliciousIpFilterMiddleware
   {
     var remoteIpAddress = context.Connection.RemoteIpAddress;
 
-    if (_blocklist.IsBlocked(remoteIpAddress))
+    if (_blocklist.IsBlocked(remoteIpAddress, BlockedHit.Request))
     {
       context.Response.StatusCode = _options.BlockedStatusCode;
       context.Response.ContentLength = 0;

@@ -138,6 +138,17 @@ namespace LakerProxy.ProxyApp.Yarp
     public X509Certificate2? ActiveCertificate { get; }
     public SslStreamCertificateContext? CertificateContext { get; set; }
 
+    private volatile bool _replaced;
+
+    /// <summary>
+    /// True once a reload has put a newer instance (or nothing) in place of this one.
+    /// </summary>
+    public bool Replaced
+    {
+      get { return _replaced; }
+      set { _replaced = value; }
+    }
+
     public FilterKind Filter { get; set; }
     public IPNetwork2::System.Net.IPNetwork2[] FilterAcl { get; set; } = Array.Empty<IPNetwork2::System.Net.IPNetwork2>();
 
@@ -228,6 +239,7 @@ namespace LakerProxy.ProxyApp.Yarp
   {
     private readonly AppServices _services;
     private readonly TrafficStats _traffic;
+    private readonly Security.MaliciousIpBlocklist _blocklist;
 
     private List<WebsiteWithCertificate> _allWebsites;
     private List<WebsiteWithCertificate> _wildcardWebsites;
@@ -235,10 +247,11 @@ namespace LakerProxy.ProxyApp.Yarp
     private ReaderWriterLockSlim _websitesLock;
     private TaskCompletionSource<bool> _websitesLoaded;
 
-    public WebsiteSelector(AppServices services, TrafficStats traffic)
+    public WebsiteSelector(AppServices services, TrafficStats traffic, Security.MaliciousIpBlocklist blocklist)
     {
       _services = services;
       _traffic = traffic;
+      _blocklist = blocklist;
       _allWebsites = new List<WebsiteWithCertificate>();
       _wildcardWebsites = new List<WebsiteWithCertificate>();
       _wwwWebsites = new Dictionary<string, WebsiteWithCertificate>();
@@ -249,10 +262,12 @@ namespace LakerProxy.ProxyApp.Yarp
 
     public void Reload(ImmutableDictionary<ShortGuid, Website> websites, IReadOnlyDictionary<string, AclList> aclLists = null)
     {
+      WebsiteWithCertificate[] replaced;
       try
       {
         _websitesLock.EnterWriteLock();
 
+        replaced = _allWebsites.ToArray();
         _allWebsites.Clear();
         foreach (var website in websites.Values)
           _allWebsites.Add(new WebsiteWithCertificate(website, aclLists));
@@ -270,6 +285,63 @@ namespace LakerProxy.ProxyApp.Yarp
       }
 
       _websitesLoaded.TrySetResult(true);
+
+      // requests that are still open were checked against the old state. Mark the old
+      // instances first: a request that passes the filter from now on sees the mark and checks
+      // itself (WebsiteFilterMiddleware), every earlier one is in the list below.
+      foreach (var website in replaced)
+        website.Replaced = true;
+      Interlocked.MemoryBarrier();
+
+      try
+      {
+        var byId = new Dictionary<ShortGuid, WebsiteWithCertificate>();
+        foreach (var website in GetAll())
+          byId[website.Website.Id] = website;
+
+        foreach (var request in _traffic.OpenRequests())
+        {
+          if (!request.FilterPassed)
+            continue;
+          byId.TryGetValue(request.WebsiteId, out var current);
+          if (IsStillAllowed(request, current))
+            continue;
+          if (request.Abort())
+            Console.WriteLine($"DROPPED:     {request.Host} ${request.RemoteIp}");
+        }
+      }
+      catch (Exception e)
+      {
+        Console.WriteLine(e);
+      }
+    }
+
+    private WebsiteWithCertificate[] GetAll()
+    {
+      try
+      {
+        _websitesLock.EnterReadLock();
+
+        return _allWebsites.ToArray();
+      }
+      finally
+      {
+        _websitesLock.ExitReadLock();
+      }
+    }
+
+    /// <summary>
+    /// Whether an open request may stay open: its website still exists (an offline website is
+    /// not loaded, so it counts as gone) and the acl filter still allows the address.
+    /// </summary>
+    public bool IsStillAllowed(TrafficRequestState request)
+    {
+      return IsStillAllowed(request, GetByWebsiteId(request.WebsiteId));
+    }
+
+    private static bool IsStillAllowed(TrafficRequestState request, WebsiteWithCertificate? website)
+    {
+      return website != null && website.EvaluateFilter(request.RemoteIp) == FilterResult.Allow;
     }
 
     public WebsiteWithCertificate GetByWebsiteId(ShortGuid id)
@@ -370,6 +442,12 @@ namespace LakerProxy.ProxyApp.Yarp
 
     public async ValueTask<SslServerAuthenticationOptions> SelectTlsAuthContext(TlsHandshakeCallbackContext context)
     {
+      // an address on the ip blocklist gets no handshake at all: no certificate, no tls work.
+      // Counted as a refused connection on the block that stopped it; requests on port 80 and
+      // on connections that were already open are refused (and counted) by MaliciousIpFilterMiddleware.
+      if (_blocklist.IsBlocked((context?.Connection?.RemoteEndPoint as IPEndPoint)?.Address, Security.BlockedHit.Connection))
+        throw new AuthenticationException("Address is blocked");
+
       var sniHostname = context?.ClientHelloInfo.ServerName;
       if (string.IsNullOrWhiteSpace(sniHostname))
       {

@@ -1,13 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Lakerfield.Runtime;
 using LakerProxy.ProxyApp.ApiExtensions;
+using LakerProxy.ProxyApp.Security;
 using LakerProxy.ProxyApp.Yarp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ApiEntity = LakerProxy.WebApi.Models.ServerTraffic;
 using ApiWebsiteEntity = LakerProxy.WebApi.Models.WebsiteTraffic;
+using ApiRequestEntity = LakerProxy.WebApi.Models.OpenRequest;
+using ApiRequestEvent = LakerProxy.WebApi.Models.RequestEvent;
+using ApiBlockRequest = LakerProxy.WebApi.Models.BlockAddressRequest;
+using ApiBlockedAddress = LakerProxy.WebApi.Models.BlockedAddress;
+using ApiBlockedAddresses = LakerProxy.WebApi.Models.BlockedAddresses;
+using ApiFeedStatus = LakerProxy.WebApi.Models.BlocklistFeedStatus;
+using ApiBlockResult = LakerProxy.WebApi.Models.BlockAddressResult;
 using ApiError = LakerProxy.WebApi.Models.ApiError;
 
 namespace LakerProxy.ProxyApp.Controllers
@@ -19,11 +33,18 @@ namespace LakerProxy.ProxyApp.Controllers
   [Route("api/v1/traffic")]
   public class TrafficController : AWebApiControllerBase
   {
-    private readonly TrafficStats _traffic;
+    private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
+    private const int StreamBufferSize = 10_000;
+    private const int MaxListedFeedEntries = 300;
 
-    public TrafficController(AppServices services, TrafficStats traffic) : base(services)
+    private readonly TrafficStats _traffic;
+    private readonly MaliciousIpBlocklist _blocklist;
+
+    public TrafficController(AppServices services, TrafficStats traffic, MaliciousIpBlocklist blocklist) : base(services)
     {
       _traffic = traffic;
+      _blocklist = blocklist;
     }
 
 
@@ -54,6 +75,284 @@ namespace LakerProxy.ProxyApp.Controllers
       {
         return e.ToActionResult();
       }
+    }
+
+    // GET: api/v1/traffic/requests/stream (server-sent events)
+    /// <summary>
+    /// Live stream of the requests: first a "start" for every request in progress, then "live",
+    /// then a "start" and an "end" per request as they happen. With a website id only that website.
+    /// </summary>
+    [HttpGet("requests/stream", Name = RouteNames.TrafficStreamRequests)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> StreamRequests(string websiteId = null)
+    {
+      var (success, user, error) = await GetUser(ApiUserRights.RoleFullAccess);
+      if (!success)
+        return error;
+
+      var ct = HttpContext.RequestAborted;
+
+      Response.ContentType = "text/event-stream";
+      Response.Headers.CacheControl = "no-cache";
+      Response.Headers["X-Accel-Buffering"] = "no";
+
+      // Requests never wait for a slow listener. A listener that falls so far behind that
+      // events are lost would keep ended requests on screen as open, so its stream is closed
+      // instead: the client reconnects and starts over from a fresh snapshot.
+      var overflow = new StrongBox<bool>();
+      var channel = Channel.CreateBounded<TrafficRequestEvent>(new BoundedChannelOptions(StreamBufferSize)
+      {
+        FullMode = BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+      }, _ => overflow.Value = true);
+
+      bool Wanted(TrafficRequestState request)
+      {
+        return string.IsNullOrEmpty(websiteId) || (string)request.WebsiteId == websiteId;
+      }
+
+      // Subscribe before the snapshot so nothing falls in the gap; a request in both is
+      // recognised by the client on its id
+      using var subscription = _traffic.Subscribe(channel.Writer);
+
+      try
+      {
+        foreach (var request in _traffic.OpenRequests().Where(Wanted).OrderBy(r => r.Id))
+          await Response.WriteAsync(BuildEventFrame(ApiRequestEvent.TypeStart, request.StartedAt, request, 0, false), ct);
+        await Response.WriteAsync(BuildEventFrame(ApiRequestEvent.TypeLive, DateTime.UtcNow, null, 0, false), ct);
+        await Response.Body.FlushAsync(ct);
+
+        // the heartbeat is an event like any other (without a request), so the loop only reads the channel
+        using var heartbeat = System.Reactive.Linq.Observable.Interval(HeartbeatInterval)
+          .Subscribe(_ => channel.Writer.TryWrite(null));
+
+        while (!overflow.Value && await channel.Reader.WaitToReadAsync(ct))
+        {
+          while (channel.Reader.TryRead(out var requestEvent))
+          {
+            if (requestEvent == null)
+            {
+              await Response.WriteAsync(": keep-alive\n\n", ct);
+              continue;
+            }
+            if (!Wanted(requestEvent.Request))
+              continue;
+            var type = requestEvent.Ended ? ApiRequestEvent.TypeEnd : ApiRequestEvent.TypeStart;
+            await Response.WriteAsync(BuildEventFrame(type, requestEvent.Timestamp, requestEvent.Request, requestEvent.StatusCode, requestEvent.Aborted), ct);
+          }
+          await Response.Body.FlushAsync(ct);
+        }
+      }
+      catch (OperationCanceledException)
+      {
+        // client disconnected
+      }
+
+      return new EmptyResult();
+    }
+
+    private static string BuildEventFrame(string type, DateTime timestamp, TrafficRequestState request, int statusCode, bool aborted)
+    {
+      var json = JsonSerializer.Serialize(new ApiRequestEvent()
+      {
+        Type = type,
+        Timestamp = timestamp,
+        Request = request == null ? null : ToWeb(request),
+        StatusCode = statusCode,
+        Aborted = aborted,
+      }, JsonOptions);
+      return $"data: {json}\n\n";
+    }
+
+
+    // GET: api/v1/traffic/block
+    /// <summary>
+    /// The blocks in force on this server: first those made by hand or by the server itself
+    /// (repeated login failures, suspicious requests), soonest to expire first, then the entries
+    /// of the blocklist feeds. Every feed is listed with its status and totals; the entries of
+    /// a large feed are left out.
+    /// </summary>
+    [HttpGet("block", Name = RouteNames.TrafficGetBlocks)]
+    [ProducesResponseType(typeof(ApiBlockedAddresses), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> GetBlocks()
+    {
+      var (success, user, error) = await GetUser(ApiUserRights.RoleFullAccess);
+      if (!success)
+        return error;
+      try
+      {
+        var addresses = _blocklist.GetRuntimeBlocks()
+          .OrderBy(b => b.ExpiresAtUtc ?? DateTime.MaxValue)
+          .ThenBy(b => b.Address, StringComparer.Ordinal)
+          .Select(b => new ApiBlockedAddress()
+          {
+            Address = b.Address,
+            ExpiresAt = b.ExpiresAtUtc,
+            CreatedAt = b.CreatedAtUtc,
+            Source = b.Source,
+            Reason = b.Reason,
+            BlockedRequests = b.BlockedRequests,
+            BlockedConnections = b.BlockedConnections,
+          })
+          .ToList();
+
+        // the entries of a feed are listed one by one as long as the feed is small; a large
+        // feed only shows up in the feed list with its totals
+        var feeds = new List<ApiFeedStatus>();
+        foreach (var feed in _blocklist.FeedCatalog.Feeds)
+        {
+          var listed = feed.Entries.Count <= MaxListedFeedEntries;
+          feeds.Add(new ApiFeedStatus()
+          {
+            Url = feed.Url,
+            Entries = feed.Entries.Count,
+            EntriesListed = listed,
+            LastSuccess = feed.LastSuccessUtc,
+            LastError = feed.LastError,
+            BlockedRequests = feed.Counters.Requests,
+            BlockedConnections = feed.Counters.Connections,
+          });
+
+          if (!listed)
+            continue;
+          addresses.AddRange(feed.Entries.Select(entry => new ApiBlockedAddress()
+          {
+            Address = entry.Text,
+            Source = BlockSource.Feed,
+            Reason = feed.Url,
+            FromFeed = true,
+            BlockedRequests = entry.Counters.Requests,
+            BlockedConnections = entry.Counters.Connections,
+          }));
+        }
+
+        return Ok(new ApiBlockedAddresses()
+        {
+          Addresses = addresses,
+          Feeds = feeds,
+          FeedBlockedRequests = _blocklist.FeedBlockedRequests,
+          FeedBlockedConnections = _blocklist.FeedBlockedConnections,
+        });
+      }
+      catch (Exception e)
+      {
+        return e.ToActionResult();
+      }
+    }
+
+    // POST: api/v1/traffic/block
+    /// <summary>
+    /// Refuses an address on this server (ipv6: its whole /64) for a number of minutes, or until
+    /// the server restarts, and drops its open requests. The block lives in memory of this server.
+    /// </summary>
+    [HttpPost("block", Name = RouteNames.TrafficBlock)]
+    [ProducesResponseType(typeof(ApiBlockResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> Block([FromBody] ApiBlockRequest value)
+    {
+      var (success, user, error) = await GetUser(ApiUserRights.RoleFullAccess);
+      if (!success)
+        return error;
+      try
+      {
+        if (!IPAddress.TryParse((value?.Address ?? "").Trim(), out var address))
+          return GenerateErrorBadRequest("address", $"Cannot parse '{value?.Address}' as ip address");
+        if (_blocklist.IsAllowed(address))
+          return GenerateErrorBadRequest("address", $"{address} is on the allow list of the server and cannot be blocked");
+        // an address that is blocked already goes on: a block is only ever extended, so a
+        // temporary one (login failures) can be made longer or permanent by hand
+
+        var reason = (value.Reason ?? "").Trim();
+        if (reason.Length > 200)
+          reason = reason.Substring(0, 200);
+        reason = reason.Length > 0
+          ? $"{reason} (blocked from {HttpContext.Connection.RemoteIpAddress})"
+          : $"blocked from {HttpContext.Connection.RemoteIpAddress}";
+
+        if (value.Minutes > 0)
+          _blocklist.Block(address, TimeSpan.FromMinutes(value.Minutes), BlockSource.Manual, reason);
+        else
+          _blocklist.BlockPermanently(address, BlockSource.Manual, reason);
+
+        // never lock the caller out of the management api (an ipv6 block covers the /64)
+        if (_blocklist.IsBlocked(HttpContext.Connection.RemoteIpAddress))
+        {
+          _blocklist.RemoveRuntimeBlock(address);
+          return GenerateErrorBadRequest("address", $"{address} is the address this request comes from");
+        }
+
+        var dropped = 0;
+        foreach (var request in _traffic.OpenRequests())
+        {
+          if (_blocklist.IsBlocked(request.RemoteIp) && request.Abort())
+            dropped++;
+        }
+        Console.WriteLine($"BLOCKED-IP:  {address} by {HttpContext.Connection.RemoteIpAddress}, {(value.Minutes > 0 ? $"{value.Minutes} minutes" : "until restart")}, {dropped} open request(s) dropped");
+
+        return Ok(new ApiBlockResult() { Address = address.ToString(), Blocked = true, DroppedRequests = dropped });
+      }
+      catch (Exception e)
+      {
+        return e.ToActionResult();
+      }
+    }
+
+    // DELETE: api/v1/traffic/block?address=
+    /// <summary>
+    /// Removes a block made by hand or by the server itself; an address on a blocklist feed stays blocked.
+    /// </summary>
+    [HttpDelete("block", Name = RouteNames.TrafficUnblock)]
+    [ProducesResponseType(typeof(ApiBlockResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> Unblock(string address)
+    {
+      var (success, user, error) = await GetUser(ApiUserRights.RoleFullAccess);
+      if (!success)
+        return error;
+      try
+      {
+        // the list writes an ipv6 block as "prefix::/64"
+        var text = (address ?? "").Trim();
+        if (text.EndsWith("/64", StringComparison.Ordinal))
+          text = text.Substring(0, text.Length - 3);
+        if (!IPAddress.TryParse(text, out var ip))
+          return GenerateErrorBadRequest("address", $"Cannot parse '{address}' as ip address");
+
+        _blocklist.RemoveRuntimeBlock(ip);
+        Console.WriteLine($"UNBLOCKED-IP: {ip} by {HttpContext.Connection.RemoteIpAddress}");
+
+        return Ok(new ApiBlockResult() { Address = ip.ToString(), Blocked = _blocklist.IsBlocked(ip) });
+      }
+      catch (Exception e)
+      {
+        return e.ToActionResult();
+      }
+    }
+
+    private static ApiRequestEntity ToWeb(TrafficRequestState request)
+    {
+      return new ApiRequestEntity()
+      {
+        Id = request.Id,
+        WebsiteId = request.WebsiteId,
+        RemoteIp = request.RemoteIp?.ToString() ?? "",
+        Host = request.Host,
+        Method = request.Method,
+        Path = request.Path,
+        Protocol = request.Protocol,
+        Https = request.Https,
+        WebSocket = request.WebSocket,
+        StartedAt = request.StartedAt,
+        BytesIn = Volatile.Read(ref request.BytesIn),
+        BytesOut = Volatile.Read(ref request.BytesOut),
+      };
     }
 
     private static ApiWebsiteEntity ToWeb(string websiteId, TrafficCounters counters)
