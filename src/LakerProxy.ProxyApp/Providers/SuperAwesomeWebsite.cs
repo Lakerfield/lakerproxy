@@ -19,7 +19,7 @@ namespace LakerProxy.ProxyApp.Providers
 
     private CancellationTokenSource _changeTokenSource;
     private IChangeToken _changeToken;
-    private List<VirtualFile> _files;
+    private Dictionary<string, FileVariants> _files;
 
 
     public static SuperAwesomeWebsite Create(WebsiteData data, IHttpContextAccessor httpContextAccessor)
@@ -36,7 +36,7 @@ namespace LakerProxy.ProxyApp.Providers
 
     public void Update(WebsiteData website)
     {
-      var files = new List<VirtualFile>();
+      var files = new Dictionary<string, FileVariants>(StringComparer.Ordinal);
       if (website != null && website.Data != null && website.Data.Length > 0)
       {
         using (var archive = new ZipArchive(
@@ -46,20 +46,25 @@ namespace LakerProxy.ProxyApp.Providers
         {
           foreach (var entry in archive.Entries)
           {
-            files.Add(new VirtualFile(entry, VirtualFileEncoding.None));
+            var variants = new FileVariants { Plain = new VirtualFile(entry, VirtualFileEncoding.None) };
+
+            // a zip can hold the same name twice: the first one wins
+            if (!files.TryAdd(variants.Plain.PhysicalPathInt, variants))
+              continue;
 
             if (entry.IsDirectory())
               continue;
 
-            if (entry.Name.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
-                || entry.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-                || entry.Name.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)
-                || entry.Name.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
-                || entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                || entry.Name.EndsWith(".webmanifest", StringComparison.OrdinalIgnoreCase))
+            var name = entry.Name;
+            if (HasSuffix(name, ".js") ||
+                HasSuffix(name, ".html") ||
+                HasSuffix(name, ".svg") ||
+                HasSuffix(name, ".css") ||
+                HasSuffix(name, ".json") ||
+                HasSuffix(name, ".webmanifest"))
             {
-              files.Add(new VirtualFile(entry, VirtualFileEncoding.Gzip));
-              files.Add(new VirtualFile(entry, VirtualFileEncoding.Brotli));
+              variants.Gzip = new VirtualFile(entry, VirtualFileEncoding.Gzip);
+              variants.Brotli = new VirtualFile(entry, VirtualFileEncoding.Brotli);
             }
           }
         }
@@ -78,63 +83,67 @@ namespace LakerProxy.ProxyApp.Providers
       var context = _httpContextAccessor.HttpContext;
       var path = subpath.TrimStart('/');
 
-      // pick the variant first: the response headers are only set for a file that is served,
+      // look the file up first: the response headers are only set for a file that is served,
       // otherwise the 404 for a missing .js would go out with a one year Cache-Control
-      IFileInfo file = null;
-      string contentEncoding = null;
-      if (context.Request.Headers.TryGetValue("Accept-Encoding", out var encodings))
-      {
-        if (encodings.Any(encoding => encoding.Contains("br")))
-        {
-          file = GetFile(path + ".br");
-          if (file != null)
-            contentEncoding = "br";
-        }
+      if (!_files.TryGetValue(path, out var variants))
+        return new NotFoundVirtualFile(path);
 
-        if (file == null && encodings.Any(encoding => encoding.Contains("gzip")))
+      IFileInfo file = variants.Plain;
+      string contentEncoding = null;
+      var hasCompressedVariant = variants.Brotli != null || variants.Gzip != null;
+      if (hasCompressedVariant && context.Request.Headers.TryGetValue("Accept-Encoding", out var encodings))
+      {
+        if (variants.Brotli != null && encodings.Any(encoding => encoding.Contains("br")))
         {
-          file = GetFile(path + ".gz");
-          if (file != null)
-            contentEncoding = "gzip";
+          file = variants.Brotli;
+          contentEncoding = "br";
+        }
+        else if (variants.Gzip != null && encodings.Any(encoding => encoding.Contains("gzip")))
+        {
+          file = variants.Gzip;
+          contentEncoding = "gzip";
         }
       }
 
-      file ??= GetFile(path);
-      if (file == null)
-        return new NotFoundVirtualFile(path);
-
-      if (path.EndsWith(".js"))
+      if (HasSuffix(path, ".js"))
       {
-        if (path.EndsWith("service-worker.js"))
+        if (HasSuffix(path, "service-worker.js"))
           context.Response.Headers[HeaderNames.CacheControl] = "no-store";
         else
           //https://developers.google.com/web/tools/lighthouse/audits/cache-policy
           context.Response.Headers[HeaderNames.CacheControl] = "max-age=31536000";
       }
 
-      if (path.EndsWith(".png") || path.EndsWith(".jpg") || path.EndsWith(".woff2") || path.EndsWith(".ttf") || path.EndsWith(".eot") ||
-          path.EndsWith(".svg"))
+      if (HasSuffix(path, ".png") ||
+          HasSuffix(path, ".jpg") ||
+          HasSuffix(path, ".woff2") ||
+          HasSuffix(path, ".ttf") ||
+          HasSuffix(path, ".eot") ||
+          HasSuffix(path, ".svg"))
       {
         context.Response.Headers[HeaderNames.CacheControl] = "max-age=604800";
       }
 
-      if (path.EndsWith(".html"))
+      if (HasSuffix(path, ".html"))
       {
         context.Response.Headers[HeaderNames.CacheControl] = "no-store";
       }
 
       if (contentEncoding != null)
         context.Response.Headers[HeaderNames.ContentEncoding] = contentEncoding;
+
+      // the answer depends on Accept-Encoding whenever a compressed variant exists, also when
+      // the plain file is served: a shared cache must not hand that one to everybody
+      if (hasCompressedVariant)
+        context.Response.Headers[HeaderNames.Vary] = "Accept-Encoding";
 #if DEBUG
       context.Response.Headers["X-File"] = $"{contentEncoding} version served";
 #endif
       return file;
     }
 
-    private IFileInfo GetFile(string path)
-    {
-      return _files.FirstOrDefault(f => f.PhysicalPathInt.Equals(path));
-    }
+    // extensions are matched case-insensitively, both for what to compress and for the cache headers
+    private static bool HasSuffix(string value, string suffix) => value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// True when the zip contains a file (not a directory entry) at this path. Unlike GetFileInfo this has no side effects on the response.
@@ -142,7 +151,7 @@ namespace LakerProxy.ProxyApp.Providers
     public bool FileExists(string subpath)
     {
       var path = subpath.TrimStart('/');
-      return _files.Any(f => !f.IsDirectory && f.PhysicalPathInt.Equals(path));
+      return _files.TryGetValue(path, out var variants) && !variants.Plain.IsDirectory;
     }
 
     public IDirectoryContents GetDirectoryContents(string subpath)
@@ -163,6 +172,13 @@ namespace LakerProxy.ProxyApp.Providers
       None,
       Gzip,
       Brotli,
+    }
+
+    private sealed class FileVariants
+    {
+      public VirtualFile Plain;
+      public VirtualFile Gzip;
+      public VirtualFile Brotli;
     }
 
     private class VirtualFile : IFileInfo
