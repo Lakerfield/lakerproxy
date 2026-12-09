@@ -288,19 +288,25 @@ namespace LakerProxy.ProxyApp.Yarp
 
     public WebsiteWithCertificate? GetByHostname(string hostname)
     {
+      // hostnames are case-insensitive: the Host header and the SNI name both end up here
+      hostname = (hostname ?? "").Trim().ToLowerInvariant();
+      if (hostname.Length == 0)
+        return null;
+
       try
       {
         _websitesLock.EnterReadLock();
 
-        var direct = _allWebsites.FirstOrDefault(w => w.Hostname == hostname);
+        // a wildcard-only website does not cover its own apex (neither does its certificate)
+        var direct = _allWebsites.FirstOrDefault(w => w.Hostname == hostname && w.Website.Scope is CertificateScope.None or CertificateScope.SingleDomain or CertificateScope.WildcardWithApex or CertificateScope.DomainWithWww);
         if (direct != null)
           return direct;
 
         if (_wwwWebsites.TryGetValue(hostname, out var www))
           return www;
 
-        //TODO: check of ook only 1 label and no more
-        var wildcard = _wildcardWebsites.FirstOrDefault(w => hostname.EndsWith($".{w.Hostname}"));
+        // a wildcard covers exactly one extra label: "a.example.com" but not "a.b.example.com"
+        var wildcard = _wildcardWebsites.FirstOrDefault(w => hostname.EndsWith($".{w.Hostname}", StringComparison.Ordinal) && hostname.IndexOf('.') == hostname.Length - w.Hostname.Length - 1);
         if (wildcard != null)
           return wildcard;
 
