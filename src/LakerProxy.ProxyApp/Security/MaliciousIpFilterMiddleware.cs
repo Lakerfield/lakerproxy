@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Lakerfield.Runtime;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace LakerProxy.ProxyApp.Security;
@@ -28,12 +30,40 @@ public sealed class MaliciousIpFilterMiddleware
 
     if (_blocklist.IsBlocked(remoteIpAddress, BlockedHit.Request))
     {
+      // no exception for http-01 validation: an address is not on the blocklist for nothing
+      // and the certificate authority validates from several addresses. It is logged though,
+      // so a validation that fails because of it can be explained.
+      if (Yarp.AcmeHandlerExtensionsExtensions.IsAcmeChallengeRequest(context))
+        await LogBlockedAcmeRequest(context);
+
       context.Response.StatusCode = _options.BlockedStatusCode;
       context.Response.ContentLength = 0;
       return;
     }
 
     await _next(context);
+  }
+
+  // only while a validation of the proxy is pending for the hostname, to keep scanner noise out
+  private static async Task LogBlockedAcmeRequest(HttpContext context)
+  {
+    try
+    {
+      var selector = context.RequestServices.GetService<Yarp.WebsiteSelector>();
+      var services = context.RequestServices.GetService<AppServices>();
+      if (selector == null || services == null)
+        return;
+      if (Yarp.WebsiteContextExtensions.GetWebsiteContext(selector, context)?.AcmeValidation == null)
+        return;
+
+      var ip = context.Connection.RemoteIpAddress?.ToString().Replace("::ffff:", "");
+      var log = services.AcmeLog().New(context.Request.Host.Host, "V", $"http-01 validation request from {ip} => refused, the address is on the ip blocklist");
+      await services.AcmeLog().Insert(log);
+    }
+    catch (Exception exception)
+    {
+      Console.WriteLine(exception);
+    }
   }
 }
 

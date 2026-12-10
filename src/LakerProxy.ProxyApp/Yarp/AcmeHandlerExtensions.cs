@@ -11,43 +11,61 @@ namespace LakerProxy.ProxyApp.Yarp
   public static class AcmeHandlerExtensionsExtensions
   {
 
+    /// <summary>
+    /// True for a http-01 validation request. The acme handler answers it when the token is a
+    /// challenge of the proxy itself; any other token goes on to the website, so a server
+    /// behind the proxy can validate a certificate of its own. A blocked address is refused by
+    /// the ip filter like any other request; that filter logs it to the acme log.
+    /// </summary>
+    public static bool IsAcmeChallengeRequest(HttpContext context)
+    {
+      return !context.Request.IsHttps
+        && context.Request.Path.StartsWithSegments(@"/.well-known/acme-challenge");
+    }
+
     public static IApplicationBuilder UseAcmeServerCertificate(this IApplicationBuilder app)
     {
       var serverCertificateProvider = app.ApplicationServices.GetService<WebsiteSelector>();
       if (serverCertificateProvider == null)
         throw new InvalidOperationException("Unable to find the required services. Please add 'IServiceCollection.AddAcmeServerCertificate' inside 'ConfigureServices(...)' in the application startup code.");
 
-      app.MapWhen(context =>
-        !context.Request.IsHttps &&
-        context.Request.Path.StartsWithSegments(@"/.well-known/acme-challenge"), subApp =>
+      app.Use(async (context, next) =>
       {
-        subApp.Run(async context =>
+        if (!IsAcmeChallengeRequest(context))
         {
-          var requestedToken = context.Request.Path.ToString().Replace("/.well-known/acme-challenge/", "");
-          var website = context.GetWebsite();
-          var challenge = website?.AcmeValidation?.Validate(requestedToken);
+          await next(context);
+          return;
+        }
 
-          // log incoming http-01 validation requests to the acme log, but only
-          // while a validation is pending to keep scanner noise out
-          if (website?.AcmeValidation != null)
-          {
-            var services = context.RequestServices.GetService<AppServices>();
-            if (services != null)
-            {
-              var ip = context.Connection.RemoteIpAddress?.ToString().Replace("::ffff:", "");
-              var log = services.AcmeLog().New(context.Request.Host.Host, "V", $"http-01 validation request for token '{requestedToken}' from {ip} => {(string.IsNullOrWhiteSpace(challenge) ? "unknown token" : "ok")}");
-              await services.AcmeLog().Insert(log);
-            }
-          }
+        var requestedToken = context.Request.Path.ToString().Replace("/.well-known/acme-challenge/", "");
+        var website = context.GetWebsite();
+        var challenge = website?.AcmeValidation?.Validate(requestedToken);
+        var known = !string.IsNullOrWhiteSpace(challenge);
 
-          if (!string.IsNullOrWhiteSpace(challenge))
+        // log incoming http-01 validation requests to the acme log, but only
+        // while a validation is pending to keep scanner noise out
+        if (website?.AcmeValidation != null)
+        {
+          var services = context.RequestServices.GetService<AppServices>();
+          if (services != null)
           {
-            // RFC 8555 8.3: the ACME server ignores Content-Type, so none is sent
-            await context.Response.CompleteWithTextAsync(challenge, contentType: null);
+            var ip = context.Connection.RemoteIpAddress?.ToString().Replace("::ffff:", "");
+            var outcome = known ? "ok" : "unknown token, passed on to the website";
+            var log = services.AcmeLog().New(context.Request.Host.Host, "V", $"http-01 validation request for token '{requestedToken}' from {ip} => {outcome}");
+            await services.AcmeLog().Insert(log);
           }
-          else
-            context.Response.StatusCode = 404;
-        });
+        }
+
+        if (known)
+        {
+          // RFC 8555 8.3: the ACME server ignores Content-Type, so none is sent
+          await context.Response.CompleteWithTextAsync(challenge, contentType: null);
+          return;
+        }
+
+        // not a challenge of the proxy: the website handles it like any other request (acl
+        // filter, https redirect, backend), so a server behind the proxy can validate its own
+        await next(context);
       });
 
       return app;
