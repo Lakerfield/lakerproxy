@@ -23,7 +23,6 @@ namespace LakerProxy.ProxyPlayground.ViewModels
   /// </summary>
   public class OpenRequestsViewModel : Screen
   {
-    private const int MaxRows = 1000;
     private const int MaxPendingWhilePaused = 20_000;
     private static readonly TimeSpan UiInterval = TimeSpan.FromMilliseconds(250);
 
@@ -95,6 +94,71 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         if (Equals(value, _showManagerRequests)) return;
         _showManagerRequests = value;
         NotifyOfPropertyChange();
+      }
+    }
+
+    private string _filter = "";
+    private string[] _filterInclude = Array.Empty<string>();
+    private string[] _filterExclude = Array.Empty<string>();
+
+    /// <summary>
+    /// Words separated by a space; a row is shown when every word occurs somewhere in it
+    /// (address, country, network, status, host, method, path, ...), case does not matter.
+    /// A word with ! in front must not occur: "!bot" hides every row with "bot" in it.
+    /// Rows that are hidden are still kept, so clearing the filter shows them again.
+    /// </summary>
+    public string Filter
+    {
+      get { return _filter; }
+      set
+      {
+        value = value ?? "";
+        if (Equals(value, _filter)) return;
+        _filter = value;
+
+        var words = value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        _filterInclude = words.Where(w => w[0] != '!').ToArray();
+        // a lone "!" is someone still typing: it hides nothing
+        _filterExclude = words.Where(w => w[0] == '!' && w.Length > 1).Select(w => w.Substring(1)).ToArray();
+
+        NotifyOfPropertyChange();
+        _requestsView.Refresh();
+      }
+    }
+
+    private bool HasFilter => _filterInclude.Length > 0 || _filterExclude.Length > 0;
+
+    private bool IsShown(OpenRequestViewModel row)
+    {
+      if (ActiveOnly && !row.IsActive)
+        return false;
+
+      foreach (var word in _filterInclude)
+        if (!row.Contains(word))
+          return false;
+      foreach (var word in _filterExclude)
+        if (row.Contains(word))
+          return false;
+      return true;
+    }
+
+    /// <summary>How many requests the list keeps, to choose from</summary>
+    public int[] MaxRowsOptions { get; } = { 100, 500, 1000, 2000, 5000, 10000 };
+
+    private int _maxRows = 1000;
+    /// <summary>
+    /// The list drops its oldest ended requests above this number; requests that are still
+    /// open always stay. Rows hidden by the filter count as well.
+    /// </summary>
+    public int MaxRows
+    {
+      get { return _maxRows; }
+      set
+      {
+        if (value == _maxRows || value <= 0) return;
+        _maxRows = value;
+        NotifyOfPropertyChange();
+        Trim();
       }
     }
 
@@ -172,7 +236,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       _selectedBlockDuration = BlockDurations[0];
 
       _requestsView = CollectionViewSource.GetDefaultView(Requests);
-      _requestsView.Filter = o => !ActiveOnly || ((OpenRequestViewModel)o).IsActive;
+      _requestsView.Filter = o => IsShown((OpenRequestViewModel)o);
 
       _timer = new DispatcherTimer() { Interval = UiInterval };
       _timer.Tick += (_, _) => OnTimer();
@@ -334,8 +398,9 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       if (changed)
       {
         Trim();
-        // rows that ended have to leave the "active only" view
-        if (ActiveOnly)
+        // rows that ended have to leave the "active only" view, and a row whose status
+        // changed can start or stop matching the filter
+        if (ActiveOnly || HasFilter)
           _requestsView.Refresh();
       }
 
@@ -571,6 +636,21 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     public long Id => _request.Id;
     public string RemoteIp => _request.RemoteIp;
+
+    /// <summary>
+    /// True when the text occurs in one of the columns of the row, case does not matter
+    /// </summary>
+    public bool Contains(string text)
+    {
+      return Has(RemoteIp, text) || Has(Host, text) || Has(Path, text) || Has(Status, text)
+        || Has(Method, text) || Has(Country, text) || Has(Network, text)
+        || Has(Scheme, text) || Has(Protocol, text) || Has(Kind, text);
+    }
+
+    private static bool Has(string value, string text)
+    {
+      return value != null && value.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
 
     // owner and country of the address, from the ip data on this computer (see IpToAsn);
     // looked up again when other ip data was loaded

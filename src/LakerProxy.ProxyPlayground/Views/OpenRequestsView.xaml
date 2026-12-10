@@ -16,6 +16,11 @@
       <CheckBox IsChecked="{Binding ActiveOnly}" Content="Open only" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Show only the requests in progress (websockets, streams, downloads)" />
       <CheckBox IsChecked="{Binding ShowManagerRequests}" Content="Manager requests" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Also show the manager's own requests to /api/v1/traffic (its polling and this live stream); hidden by default because they flood the list" />
 
+      <TextBlock Text="Filter" VerticalAlignment="Center" Margin="16,0,4,0" />
+      <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalContentAlignment="Center" ToolTip="Show only the rows with these words in them (address, country, network, status, host, method, path, ...), separated by a space; all words must occur, upper and lower case are the same. A word with ! in front must not occur: '!bot' hides the rows with 'bot', '.php !404' shows the .php requests that did not end in 404. Hidden rows are kept: clear the filter to see them again" />
+      <TextBlock Text="Keep" VerticalAlignment="Center" Margin="12,0,4,0" />
+      <ComboBox ItemsSource="{Binding MaxRowsOptions}" SelectedItem="{Binding MaxRows}" Width="70" VerticalContentAlignment="Center" ToolTip="How many requests stay in the list; above this the oldest ended requests are dropped (open requests always stay). Rows hidden by the filter count as well" />
+
       <Button x:Name="Block" Content="Block address" Padding="8,2" Margin="24,0,0,0" ToolTip="Refuse the address of the selected request on all servers and all websites, and drop its open requests" />
       <Button x:Name="BlockSubnet" Content="Block subnet" Padding="8,2" Margin="4,0,0,0" ToolTip="Refuse the whole network of the selected address, the /24 of an ipv4 address or the /48 of an ipv6 address: scans often come from the whole block" />
       <ComboBox ItemsSource="{Binding BlockDurations}" SelectedItem="{Binding SelectedBlockDuration}" DisplayMemberPath="Name" Width="110" Margin="4,0,0,0" VerticalContentAlignment="Center" />
@@ -52,17 +57,19 @@
       </DataGrid.RowStyle>
       <DataGrid.Columns>
         <DataGridTextColumn Header="Started" Binding="{Binding StartedAt, StringFormat=HH:mm:ss}" SortMemberPath="Id" />
+        <!-- from the ip data on this computer; empty until it was downloaded (button below).
+             Network has a fixed start width and does not grow with its text, so the path keeps
+             its room; drag the column wider to read more -->
+        <DataGridTextColumn Header="Country" Binding="{Binding Country}" Width="20" />
+        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" Width="100" />
         <DataGridTextColumn Header="Address" Binding="{Binding RemoteIp}" />
-        <!-- from the ip data on this computer; empty until it was downloaded (button below) -->
-        <DataGridTextColumn Header="Country" Binding="{Binding Country}" />
-        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" MaxWidth="260" />
         <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
         <DataGridTextColumn Header="Host" Binding="{Binding Host}" />
-        <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" />
         <DataGridTextColumn Header="Scheme" Binding="{Binding Scheme}" />
         <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" />
         <DataGridTextColumn Header="Method" Binding="{Binding Method}" />
         <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*" />
+        <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" />
         <DataGridTextColumn Header="Time" Binding="{Binding Duration}" SortMemberPath="Seconds" CellStyle="{StaticResource CellRightAlign}" />
         <DataGridTextColumn Header="In" Binding="{Binding BytesInText}" SortMemberPath="BytesIn" CellStyle="{StaticResource CellRightAlign}" />
         <DataGridTextColumn Header="Out" Binding="{Binding BytesOutText}" SortMemberPath="BytesOut" CellStyle="{StaticResource CellRightAlign}" />

@@ -80,10 +80,12 @@
         </Style>
       </DataGrid.RowStyle>
       <DataGrid.Columns>
+        <!-- from the ip data on this computer; empty until it was downloaded (button below).
+             Network has a fixed start width and does not grow with its text, so the reason
+             keeps its room; drag the column wider to read more -->
+        <DataGridTextColumn Header="Country" Binding="{Binding Country}" Width="20" />
+        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" Width="100" />
         <DataGridTextColumn Header="Address" Binding="{Binding Address}" />
-        <!-- from the ip data on this computer; empty until it was downloaded (button below) -->
-        <DataGridTextColumn Header="Country" Binding="{Binding Country}" />
-        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" MaxWidth="260" />
         <DataGridTextColumn Header="Source" Binding="{Binding Source}" />
         <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*" />
         <DataGridTextColumn Header="Since" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" />
