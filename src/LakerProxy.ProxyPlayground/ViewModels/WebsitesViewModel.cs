@@ -899,11 +899,11 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     {
       var entity = SelectedEntity?.Entity;
       var title = entity != null
-        ? $"Live requests of {entity.Hostname}"
+        ? $"Live requests of {entity.Hostname} on {Settings.Omschrijving}"
         : $"Live requests on {Settings.Omschrijving}";
 
       var windowManager = IoC.Get<IWindowManager>();
-      await windowManager.ShowWindowAsync(new OpenRequestsViewModel(Client, entity?.Id, title));
+      await windowManager.ShowWindowAsync(new OpenRequestsViewModel(Client, entity?.Id, title, Settings.Omschrijving));
     }
 
     private async Task TrafficLoop(CancellationToken ct)

@@ -24,6 +24,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         Services = (LakerProxy.WebApi.ServerServices)entity.Services,
         CertificateRenewalPaused = entity.CertificateRenewalPaused,
         Comments = entity.Comments ?? "",
+        AllowAcl = entity.AllowAcl,
       };
 
       result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);

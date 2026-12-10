@@ -22,6 +22,17 @@ namespace LakerProxy.WebApi.Models
 
     public string Comments { get; set; } = "";
 
+    private System.Collections.Generic.List<string> _allowAcl;
+    /// <summary>
+    /// Addresses this server never blocks, next to the allow list of its configuration file:
+    /// ip addresses, cidr ranges or "@name" references to an acl list
+    /// </summary>
+    public System.Collections.Generic.List<string> AllowAcl
+    {
+      get => _allowAcl ??= new System.Collections.Generic.List<string>();
+      set => _allowAcl = value;
+    }
+
 
 
     public Server Clone()

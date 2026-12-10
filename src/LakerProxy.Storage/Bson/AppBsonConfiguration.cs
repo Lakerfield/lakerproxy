@@ -41,7 +41,17 @@ namespace LakerProxy.Bson
       });
       BsonClassMap.RegisterClassMap<AcmeLog>(AutoMapAndShortGuidId);
       BsonClassMap.RegisterClassMap<ApiUser>(AutoMapAndShortGuidId);
-      BsonClassMap.RegisterClassMap<Server>(AutoMapAndShortGuidId);
+      BsonClassMap.RegisterClassMap<IpBlock>(AutoMapAndShortGuidId);
+      BsonClassMap.RegisterClassMap<Server>(cm =>
+      {
+        AutoMapAndShortGuidId(cm);
+        // a field added by a newer server must not stop an older one from reading the document
+        cm.SetIgnoreExtraElements(true);
+
+        // only written when used: servers that do not know the field yet keep reading the document
+        cm.GetMemberMap(c => c.AllowAcl)
+          .SetShouldSerializeMethod(o => ((Server)o).AllowAcl.Count > 0);
+      });
       BsonClassMap.RegisterClassMap<Website>(cm =>
       {
         AutoMapAndShortGuidId(cm);

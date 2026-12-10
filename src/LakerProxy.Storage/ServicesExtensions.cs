@@ -26,6 +26,11 @@ namespace LakerProxy
       return services.Get<ApiUserCollection>();
     }
 
+    public static IpBlockCollection IpBlock(this AppServices services)
+    {
+      return services.Get<IpBlockCollection>();
+    }
+
     public static LogCollection Log(this AppServices services)
     {
       return services.Get<LogCollection>();

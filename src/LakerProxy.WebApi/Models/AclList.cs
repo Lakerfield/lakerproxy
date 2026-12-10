@@ -28,7 +28,8 @@ namespace LakerProxy.WebApi.Models
 
     private List<string> _usedBy;
     /// <summary>
-    /// Read-only: hostnames of the websites whose FilterAcl references this list
+    /// Read-only: hostnames of the websites whose FilterAcl references this list, and
+    /// "server name" for a server that has it in its allow list
     /// </summary>
     public List<string> UsedBy
     {

@@ -306,7 +306,7 @@ namespace LakerProxy.WebApi
     /// Refuses an address or a network on the connected server and drops its open requests.
     /// The address is an ip address (ipv6: its /64) or a network as "address/prefix" (ipv4 /8
     /// to /32, ipv6 /16 to /64); with subnet an address without a prefix means its /24 or /48.
-    /// Zero minutes: until the server restarts. With extend a block that exists keeps its
+    /// Zero minutes: without an end. With extend a block that exists keeps its
     /// source and reason; a block is never made shorter.
     /// </summary>
     public async Task<BlockAddressResult> TrafficBlock(string address, int minutes, string reason = null, bool subnet = false, bool extend = false)

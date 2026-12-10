@@ -32,6 +32,11 @@
       <TextBlock Text="AcmeAccount (code)" Margin="0,8,0,0" />
       <TextBox Text="{Binding Entity.AcmeAccount}"></TextBox>
 
+      <TextBlock Text="Allow list (never blocked on this server)" Margin="0,8,0,0" />
+      <TextBox AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas" MinHeight="60" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+               Text="{Binding Entity.AllowAcl, Mode=TwoWay, Converter={StaticResource StringsToMultiLineConverter}}"
+               ToolTip="One per line: an ip address, a cidr range or @name of an acl list (see the acl lists tab); text after # is a comment. These addresses are never refused by a block or a blocklist feed on this server; the allow list of the configuration file of the server holds next to it." />
+
       <TextBlock Text="Comments" Margin="0,8,0,0" />
       <TextBox Text="{Binding Entity.Comments}" AcceptsReturn="True"></TextBox>
 

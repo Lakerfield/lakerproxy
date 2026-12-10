@@ -47,6 +47,16 @@ namespace LakerProxy.Service
     Task<AclList?> Find(string name);
   }
 
+  public interface IIpBlockCollection : IBaseObservableCollection<IpBlock>
+  {
+    /// <summary>
+    /// Stores the block, or moves the end of the block on this address: never earlier. With
+    /// keepDescription a block that exists keeps its source and reason.
+    /// </summary>
+    Task Block(string address, System.DateTime expiresAtUtc, string source, string reason, bool keepDescription, string server);
+    Task Unblock(string address);
+  }
+
   public interface IWebsiteDataCollection : IBaseCollection<WebsiteData>, ISaveToCollection<WebsiteData>
   {
     Task<WebsiteData?> GetLatest();

@@ -91,6 +91,7 @@ namespace LakerProxy.ProxyApp.Controllers
           AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount),
           CertificateRenewalPaused = value.CertificateRenewalPaused,
           Comments = value.Comments,
+          AllowAcl = await ApiExtensions.AclValidation.Test(Services, value.AllowAcl, "AllowAcl"),
           CreatedAt = DateTime.Now,
         };
 
@@ -128,6 +129,7 @@ namespace LakerProxy.ProxyApp.Controllers
         server.AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount);
         server.CertificateRenewalPaused = value.CertificateRenewalPaused;
         server.Comments = value.Comments;
+        server.AllowAcl = await ApiExtensions.AclValidation.Test(Services, value.AllowAcl, "AllowAcl");
 
         await Services.Server().Save(server, dbContext);
 

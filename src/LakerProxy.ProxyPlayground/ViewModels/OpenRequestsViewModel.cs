@@ -30,6 +30,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     private readonly LakerProxyApiClient _client;
     private readonly string _websiteId;
     private readonly string _title;
+    private readonly string _serverName;
 
     // the stream is read on a background thread; the timer moves its events to the grid in
     // batches, so a busy server does not flood the dispatcher with one call per request
@@ -122,7 +123,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       new BlockDuration("1 hour", 60),
       new BlockDuration("1 day", 24 * 60),
       new BlockDuration("1 week", 7 * 24 * 60),
-      new BlockDuration("until restart", 0),
+      new BlockDuration("permanent", 0),
     };
 
     private BlockDuration _selectedBlockDuration;
@@ -162,11 +163,12 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     /// <param name="websiteId">null or empty: the requests of all websites</param>
-    public OpenRequestsViewModel(LakerProxyApiClient client, string websiteId, string title)
+    public OpenRequestsViewModel(LakerProxyApiClient client, string websiteId, string title, string serverName)
     {
       _client = client;
       _websiteId = websiteId;
       _title = title;
+      _serverName = serverName;
       _selectedBlockDuration = BlockDurations[0];
 
       _requestsView = CollectionViewSource.GetDefaultView(Requests);
@@ -457,14 +459,14 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     public async void BlockedAddresses()
     {
       var windowManager = IoC.Get<IWindowManager>();
-      await windowManager.ShowWindowAsync(new BlockedAddressesViewModel(_client, "Blocked addresses"));
+      await windowManager.ShowWindowAsync(new BlockedAddressesViewModel(_client, $"Blocked addresses on {_serverName}"));
     }
   }
 
   public class BlockDuration
   {
     public string Name { get; }
-    /// <summary>Zero: until the server restarts</summary>
+    /// <summary>Zero: without an end</summary>
     public int Minutes { get; }
 
     public BlockDuration(string name, int minutes)

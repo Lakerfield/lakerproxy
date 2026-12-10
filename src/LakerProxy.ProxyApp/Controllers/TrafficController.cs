@@ -168,8 +168,9 @@ namespace LakerProxy.ProxyApp.Controllers
 
     // GET: api/v1/traffic/block
     /// <summary>
-    /// The blocks in force on this server: first those made by hand or by the server itself
-    /// (repeated login failures, suspicious requests), soonest to expire first, then the entries
+    /// The blocks in force on this server: first those made by hand or by a server itself
+    /// (repeated login failures, suspicious requests; shared through the database, counted
+    /// per server), soonest to expire first, then the entries
     /// of the blocklist feeds. Every feed is listed with its status and totals; the entries of
     /// a large feed are left out.
     /// </summary>
@@ -245,12 +246,12 @@ namespace LakerProxy.ProxyApp.Controllers
 
     // POST: api/v1/traffic/block
     /// <summary>
-    /// Refuses an address or a network on this server for a number of minutes, or until the
-    /// server restarts, and drops its open requests. The address is an ip address (ipv6: its
-    /// whole /64) or a network as "address/prefix": ipv4 from /8, ipv6 from /16 to /64. With
-    /// Subnet an address without a prefix means its /24 (ipv4) or /48 (ipv6). The block lives
-    /// in memory of this server. A block that exists is only ever made longer; with Extend it
-    /// keeps its source and reason.
+    /// Refuses an address or a network for a number of minutes, or without an end, and drops
+    /// its open requests on this server. The address is an ip address (ipv6: its whole /64) or
+    /// a network as "address/prefix": ipv4 from /8, ipv6 from /16 to /64. With Subnet an
+    /// address without a prefix means its /24 (ipv4) or /48 (ipv6). The block is stored in the
+    /// database: it survives a restart and reaches every server that shares the database. A
+    /// block that exists is only ever made longer; with Extend it keeps its source and reason.
     /// </summary>
     [HttpPost("block", Name = RouteNames.TrafficBlock)]
     [ProducesResponseType(typeof(ApiBlockResult), StatusCodes.Status200OK)]
@@ -264,8 +265,12 @@ namespace LakerProxy.ProxyApp.Controllers
         return error;
       try
       {
-        if (!TryParseBlockTarget(value?.Address, value?.Subnet ?? false, out var address, out var rangePrefix, out var parseError))
+        if (!BlockTarget.TryParse(value?.Address, value?.Subnet ?? false, out var address, out var rangePrefix, out var parseError))
           return GenerateErrorBadRequest("address", parseError);
+        // never lock the caller out of the management api (an ipv6 block covers the /64, a
+        // network all of it). Checked before blocking: the block goes to the other servers too
+        if (_blocklist.Covers(address, rangePrefix, HttpContext.Connection.RemoteIpAddress))
+          return GenerateErrorBadRequest("address", $"{(value?.Address ?? "").Trim()} covers the address this request comes from");
         // a network is not refused for an allow listed address in it: those stay allowed anyway
         if (rangePrefix == null && _blocklist.IsAllowed(address))
           return GenerateErrorBadRequest("address", $"{address} is on the allow list of the server and cannot be blocked");
@@ -294,23 +299,13 @@ namespace LakerProxy.ProxyApp.Controllers
             _blocklist.BlockPermanently(address, BlockSource.Manual, reason, value.Extend);
         }
 
-        // never lock the caller out of the management api (an ipv6 block covers the /64, a network all of it)
-        if (_blocklist.IsBlocked(HttpContext.Connection.RemoteIpAddress))
-        {
-          if (rangePrefix != null)
-            _blocklist.RemoveRuntimeRange(address, rangePrefix.Value);
-          else
-            _blocklist.RemoveRuntimeBlock(address);
-          return GenerateErrorBadRequest("address", $"{blocked} covers the address this request comes from");
-        }
-
         var dropped = 0;
         foreach (var request in _traffic.OpenRequests())
         {
           if (_blocklist.IsBlocked(request.RemoteIp) && request.Abort())
             dropped++;
         }
-        Console.WriteLine($"BLOCKED-IP:  {blocked} by {HttpContext.Connection.RemoteIpAddress}, {(value.Minutes > 0 ? $"{value.Minutes} minutes" : "until restart")}, {dropped} open request(s) dropped");
+        Console.WriteLine($"BLOCKED-IP:  {blocked} by {HttpContext.Connection.RemoteIpAddress}, {(value.Minutes > 0 ? $"{value.Minutes} minutes" : "permanent")}, {dropped} open request(s) dropped");
 
         return Ok(new ApiBlockResult() { Address = blocked, Blocked = true, DroppedRequests = dropped });
       }
@@ -322,7 +317,8 @@ namespace LakerProxy.ProxyApp.Controllers
 
     // DELETE: api/v1/traffic/block?address=
     /// <summary>
-    /// Removes a block made by hand or by the server itself; an address on a blocklist feed stays blocked.
+    /// Removes a block made by hand or by a server itself, on every server that shares the
+    /// database; an address on a blocklist feed stays blocked.
     /// </summary>
     [HttpDelete("block", Name = RouteNames.TrafficUnblock)]
     [ProducesResponseType(typeof(ApiBlockResult), StatusCodes.Status200OK)]
@@ -337,7 +333,7 @@ namespace LakerProxy.ProxyApp.Controllers
       try
       {
         // as the list writes it: an address, an ipv6 "prefix::/64" or a network "address/prefix"
-        if (!TryParseBlockTarget(address, false, out var ip, out var rangePrefix, out var parseError))
+        if (!BlockTarget.TryParse(address, false, out var ip, out var rangePrefix, out var parseError))
           return GenerateErrorBadRequest("address", parseError);
 
         if (rangePrefix != null)
@@ -354,69 +350,6 @@ namespace LakerProxy.ProxyApp.Controllers
       }
     }
 
-    /// <summary>
-    /// Reads what to block or unblock: an ip address, or a network as "address/prefix". A range
-    /// prefix comes back for a network; without one it is a single address (ipv6: its /64, so
-    /// "/64" and "/32" on ipv4 are single addresses too). With subnet an address without a
-    /// prefix means its /24 (ipv4) or /48 (ipv6).
-    /// </summary>
-    private static bool TryParseBlockTarget(string text, bool subnet, out IPAddress address, out int? rangePrefix, out string error)
-    {
-      address = null;
-      rangePrefix = null;
-      error = null;
-
-      var input = (text ?? "").Trim();
-      var addressText = input;
-      int? prefix = null;
-
-      var slash = input.IndexOf('/');
-      if (slash >= 0)
-      {
-        addressText = input.Substring(0, slash);
-        if (!int.TryParse(input.Substring(slash + 1), out var parsed))
-        {
-          error = $"Cannot parse '{input}' as ip address or network";
-          return false;
-        }
-        prefix = parsed;
-      }
-
-      if (!IPAddress.TryParse(addressText, out address))
-      {
-        error = $"Cannot parse '{input}' as ip address or network";
-        return false;
-      }
-      if (address.IsIPv4MappedToIPv6)
-        address = address.MapToIPv4();
-
-      var ipv4 = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
-      if (!ipv4 && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
-      {
-        error = $"'{input}' is not an ipv4 or ipv6 address";
-        return false;
-      }
-
-      if (prefix == null && subnet)
-        prefix = ipv4 ? 24 : 48;
-      if (prefix == null)
-        return true;
-
-      var single = ipv4 ? 32 : 64;
-      var minimum = ipv4 ? MaliciousIpBlocklist.MinIpv4RangePrefix : MaliciousIpBlocklist.MinIpv6RangePrefix;
-      if (prefix == single)
-        return true;
-      if (prefix < minimum || prefix > single)
-      {
-        error = ipv4
-          ? $"An ipv4 network must be between /{minimum} and /32"
-          : $"An ipv6 network must be between /{minimum} and /64 (ipv6 is judged on its first 64 bits)";
-        return false;
-      }
-
-      rangePrefix = prefix;
-      return true;
-    }
 
     private static ApiRequestEntity ToWeb(TrafficRequestState request)
     {

@@ -14,6 +14,8 @@ public sealed class MaliciousIpBlocklist
 
   private IpBlocklistSnapshot _feedSnapshot = IpBlocklistSnapshot.Empty;
   private IpBlocklistSnapshot _allowSnapshot = IpBlocklistSnapshot.Empty;
+  // de allow list uit de database (Server.AllowAcl), naast die uit de configuratie
+  private IpBlocklistSnapshot _storedAllowSnapshot = IpBlocklistSnapshot.Empty;
 
   private readonly RuntimeBlockIndex<uint> _runtimeIpv4 = new();
   private readonly RuntimeBlockIndex<ulong> _runtimeIpv6Prefix64 = new();
@@ -28,6 +30,12 @@ public sealed class MaliciousIpBlocklist
   private readonly ConcurrentDictionary<ulong, RuntimeBlockInfo> _infoIpv6Prefix64 = new();
   private readonly RuntimeBlockInfo _feedCounters = new(DateTime.UtcNow);
   private BlocklistFeedCatalog _feedCatalog = BlocklistFeedCatalog.Empty;
+
+  /// <summary>
+  /// Waar een runtime blokkade ook wordt bewaard (de database), zodat hij een herstart
+  /// overleeft en bij de andere servers aankomt. Niet gezet: alleen in het geheugen.
+  /// </summary>
+  public IRuntimeBlockStore? Store { get; set; }
 
   public MaliciousIpBlocklist(TimeProvider? timeProvider = null)
   {
@@ -56,7 +64,17 @@ public sealed class MaliciousIpBlocklist
   }
 
   /// <summary>
-  /// Controleert of een IP in de allow list staat.
+  /// Atomisch vervangen van de allow list uit de database. Die uit de configuratie
+  /// (ReplaceAllowSnapshot) blijft daarnaast gelden.
+  /// </summary>
+  public void ReplaceStoredAllowSnapshot(IpBlocklistSnapshot snapshot)
+  {
+    ArgumentNullException.ThrowIfNull(snapshot);
+    Volatile.Write(ref _storedAllowSnapshot, snapshot);
+  }
+
+  /// <summary>
+  /// Controleert of een IP in de allow list staat (configuratie of database).
   /// IPv6 wordt uitsluitend op de eerste 64 bits beoordeeld.
   /// </summary>
   public bool IsAllowed(IPAddress? address)
@@ -67,17 +85,25 @@ public sealed class MaliciousIpBlocklist
     address = IpAddressNumeric.Normalize(address);
 
     var snapshot = Volatile.Read(ref _allowSnapshot);
+    var stored = Volatile.Read(ref _storedAllowSnapshot);
 
-    return address.AddressFamily switch
+    switch (address.AddressFamily)
     {
-      AddressFamily.InterNetwork =>
-          snapshot.ContainsIpv4(IpAddressNumeric.ToUInt32(address)),
+      case AddressFamily.InterNetwork:
+        {
+          var key = IpAddressNumeric.ToUInt32(address);
+          return snapshot.ContainsIpv4(key) || stored.ContainsIpv4(key);
+        }
 
-      AddressFamily.InterNetworkV6 =>
-          snapshot.ContainsIpv6Prefix64(IpAddressNumeric.ToIpv6Prefix64(address)),
+      case AddressFamily.InterNetworkV6:
+        {
+          var key = IpAddressNumeric.ToIpv6Prefix64(address);
+          return snapshot.ContainsIpv6Prefix64(key) || stored.ContainsIpv6Prefix64(key);
+        }
 
-      _ => false
-    };
+      default:
+        return false;
+    }
   }
 
   /// <summary>
@@ -229,6 +255,8 @@ public sealed class MaliciousIpBlocklist
       default:
         throw new NotSupportedException($"Unsupported address family: {address.AddressFamily}");
     }
+
+    Store?.Save(SingleText(address), new DateTime(expiresAtUtcTicks, DateTimeKind.Utc), source, reason, keepDescription);
   }
 
   /// <summary>
@@ -265,11 +293,13 @@ public sealed class MaliciousIpBlocklist
       default:
         throw new NotSupportedException($"Unsupported address family: {address.AddressFamily}");
     }
+
+    Store?.Save(SingleText(address), LakerProxy.Models.IpBlock.Permanent, source, reason, keepDescription);
   }
 
   /// <summary>
   /// Blokkeert een heel netwerk: IPv4 van /8 tot /32, IPv6 van /16 tot /64. Geen duration
-  /// betekent tot het proces stopt. Een bestaande blokkade op precies dit netwerk wordt alleen
+  /// betekent zonder einde. Een bestaande blokkade op precies dit netwerk wordt alleen
   /// verlengd, nooit verkort. Adressen in de allow list blijven toegelaten. Geeft het netwerk
   /// terug zoals GetRuntimeBlocks het schrijft ("netwerk/prefix").
   /// </summary>
@@ -287,6 +317,10 @@ public sealed class MaliciousIpBlocklist
     var expiresAtUtcTicks = duration == null ? (long?)null : checked(now.UtcTicks + duration.Value.Ticks);
 
     _runtimeRanges.AddOrExtend(range, expiresAtUtcTicks, now.UtcTicks, now.UtcDateTime, source, reason, keepDescription);
+    Store?.Save(
+      range.Text,
+      expiresAtUtcTicks == null ? LakerProxy.Models.IpBlock.Permanent : new DateTime(expiresAtUtcTicks.Value, DateTimeKind.Utc),
+      source, reason, keepDescription);
     return range.Text;
   }
 
@@ -297,7 +331,109 @@ public sealed class MaliciousIpBlocklist
   public bool RemoveRuntimeRange(IPAddress network, int prefixLength)
   {
     ArgumentNullException.ThrowIfNull(network);
-    return _runtimeRanges.Remove(CreateRange(network, prefixLength));
+    var range = CreateRange(network, prefixLength);
+    var removed = _runtimeRanges.Remove(range);
+    Store?.Delete(range.Text);
+    return removed;
+  }
+
+  /// <summary>
+  /// Of een blokkade op dit adres (of, met een prefix, dit netwerk) ook candidate zou raken.
+  /// </summary>
+  public bool Covers(IPAddress address, int? rangePrefix, IPAddress? candidate)
+  {
+    ArgumentNullException.ThrowIfNull(address);
+    if (candidate is null)
+      return false;
+
+    address = IpAddressNumeric.Normalize(address);
+    candidate = IpAddressNumeric.Normalize(candidate);
+    if (address.AddressFamily != candidate.AddressFamily)
+      return false;
+
+    var ipv4 = candidate.AddressFamily == AddressFamily.InterNetwork;
+    if (!ipv4 && candidate.AddressFamily != AddressFamily.InterNetworkV6)
+      return false;
+
+    ulong value = ipv4 ? IpAddressNumeric.ToUInt32(candidate) : IpAddressNumeric.ToIpv6Prefix64(candidate);
+    if (rangePrefix == null)
+      return value == (ipv4 ? IpAddressNumeric.ToUInt32(address) : IpAddressNumeric.ToIpv6Prefix64(address));
+
+    return RuntimeRange.TryCreate(address, rangePrefix.Value, out var range)
+      && value >= range.Start && value <= range.End;
+  }
+
+  /// <summary>
+  /// Zet een blokkade uit de database in het geheugen van deze server, zonder hem terug te
+  /// schrijven. Geen vervaltijd: zonder einde. Een blokkade die er al staat houdt zijn
+  /// tellers en wordt alleen verlengd.
+  /// </summary>
+  internal void ApplyStored(IPAddress address, int? rangePrefix, DateTime? expiresAtUtc, DateTime createdAtUtc, string source, string reason)
+  {
+    ArgumentNullException.ThrowIfNull(address);
+
+    var nowUtcTicks = _timeProvider.GetUtcNow().UtcTicks;
+    if (expiresAtUtc != null && expiresAtUtc.Value.Ticks <= nowUtcTicks)
+      return;
+
+    if (rangePrefix != null)
+    {
+      _runtimeRanges.AddOrExtend(CreateRange(address, rangePrefix.Value), expiresAtUtc?.Ticks, nowUtcTicks, createdAtUtc, source, reason, false);
+      return;
+    }
+
+    address = IpAddressNumeric.Normalize(address);
+    if (IsAllowed(address))
+      return;
+
+    switch (address.AddressFamily)
+    {
+      case AddressFamily.InterNetwork:
+        {
+          var key = IpAddressNumeric.ToUInt32(address);
+          if (expiresAtUtc == null)
+            _runtimeIpv4.AddOrExtendPermanently(key);
+          else
+            _runtimeIpv4.AddOrExtend(key, expiresAtUtc.Value.Ticks);
+          Describe(_infoIpv4, key, source, reason, false, createdAtUtc);
+          break;
+        }
+
+      case AddressFamily.InterNetworkV6:
+        {
+          var key = IpAddressNumeric.ToIpv6Prefix64(address);
+          if (expiresAtUtc == null)
+            _runtimeIpv6Prefix64.AddOrExtendPermanently(key);
+          else
+            _runtimeIpv6Prefix64.AddOrExtend(key, expiresAtUtc.Value.Ticks);
+          Describe(_infoIpv6Prefix64, key, source, reason, false, createdAtUtc);
+          break;
+        }
+    }
+  }
+
+  /// <summary>
+  /// Haalt een blokkade die uit de database verdween uit het geheugen van deze server.
+  /// </summary>
+  internal void RemoveStored(IPAddress address, int? rangePrefix)
+  {
+    ArgumentNullException.ThrowIfNull(address);
+
+    if (rangePrefix != null)
+      _runtimeRanges.Remove(CreateRange(address, rangePrefix.Value));
+    else
+      RemoveSingle(IpAddressNumeric.Normalize(address));
+  }
+
+  // een los adres zoals GetRuntimeBlocks en de database het schrijven
+  private static string SingleText(IPAddress address)
+  {
+    if (address.AddressFamily == AddressFamily.InterNetwork)
+      return address.ToString();
+
+    var bytes = new byte[16];
+    BinaryPrimitives.WriteUInt64BigEndian(bytes, IpAddressNumeric.ToIpv6Prefix64(address));
+    return $"{new IPAddress(bytes)}/64";
   }
 
   private static RuntimeRange CreateRange(IPAddress network, int prefixLength)
@@ -314,14 +450,14 @@ public sealed class MaliciousIpBlocklist
 
   // de blokkade zelf staat al in de index voordat de beschrijving erbij komt: een opruimronde
   // die er tussendoor loopt ziet dus een geldige blokkade en laat de beschrijving staan
-  private void Describe<TKey>(ConcurrentDictionary<TKey, RuntimeBlockInfo> infos, TKey key, string source, string reason, bool keepDescription)
+  private void Describe<TKey>(ConcurrentDictionary<TKey, RuntimeBlockInfo> infos, TKey key, string source, string reason, bool keepDescription, DateTime? createdAtUtc = null)
       where TKey : notnull
   {
     var created = false;
     var info = infos.GetOrAdd(key, _ =>
     {
       created = true;
-      return new RuntimeBlockInfo(_timeProvider.GetUtcNow().UtcDateTime);
+      return new RuntimeBlockInfo(createdAtUtc ?? _timeProvider.GetUtcNow().UtcDateTime);
     });
     if (created || !keepDescription)
       info.Describe(source, reason);
@@ -337,7 +473,16 @@ public sealed class MaliciousIpBlocklist
     ArgumentNullException.ThrowIfNull(address);
 
     address = IpAddressNumeric.Normalize(address);
+    if (address.AddressFamily != AddressFamily.InterNetwork && address.AddressFamily != AddressFamily.InterNetworkV6)
+      return false;
 
+    var removed = RemoveSingle(address);
+    Store?.Delete(SingleText(address));
+    return removed;
+  }
+
+  private bool RemoveSingle(IPAddress address)
+  {
     switch (address.AddressFamily)
     {
       case AddressFamily.InterNetwork:
@@ -363,7 +508,7 @@ public sealed class MaliciousIpBlocklist
   /// De runtime blokkades die nu gelden (handmatig en automatisch, niet de feed), als adres
   /// of netwerk. Een los IPv6 adres is het /64-prefix, geschreven als "prefix::/64"; een
   /// netwerk staat er als "netwerk/prefix" (RemoveRuntimeRange).
-  /// Geen vervaltijd betekent: tot het proces stopt.
+  /// Geen vervaltijd betekent: zonder einde.
   /// </summary>
   public List<RuntimeBlock> GetRuntimeBlocks()
   {
@@ -423,6 +568,21 @@ public sealed class MaliciousIpBlocklist
         _infoIpv6Prefix64.TryRemove(entry.Key, out _);
     }
   }
+}
+
+/// <summary>
+/// Bewaart runtime blokkades buiten het proces. De aanroepen komen uit het pad van een
+/// request en mogen dus niet wachten of gooien.
+/// </summary>
+public interface IRuntimeBlockStore
+{
+  /// <summary>
+  /// Bewaar de blokkade, of verleng hem als hij er al is (nooit korter). Met keepDescription
+  /// houdt een bestaande blokkade zijn bron en reden.
+  /// </summary>
+  void Save(string address, DateTime expiresAtUtc, string source, string reason, bool keepDescription);
+
+  void Delete(string address);
 }
 
 /// <summary>

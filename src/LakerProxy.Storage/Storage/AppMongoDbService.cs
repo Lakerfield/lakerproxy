@@ -15,6 +15,7 @@ namespace LakerProxy.Storage
     public IAcmeAccountCollection AcmeAccount { get; private set; }
     public AcmeLogCollection AcmeLog { get; private set; }
     public IApiUserCollection ApiUser { get; private set; }
+    public IIpBlockCollection IpBlock { get; private set; }
     public IServerCollection Server { get; private set; }
     public IWebsiteCollection Website { get; private set; }
     public WebsiteDataCollection WebsiteData { get; private set; }
@@ -36,6 +37,7 @@ namespace LakerProxy.Storage
           .InitializeCollection<AcmeAccountCollection>(database, s => AcmeAccount = s)
           .InitializeCollection<AcmeLogCollection>(database, s => AcmeLog = s)
           .InitializeCollection<ApiUserCollection>(database, s => ApiUser = s)
+          .InitializeCollection<IpBlockCollection>(database, s => IpBlock = s)
           .InitializeCollection<ServerCollection>(database, s => Server = s)
           .InitializeCollection<WebsiteCollection>(database, s => Website = s)
           .InitializeCollection<WebsiteDataCollection>(database, s => WebsiteData = s);

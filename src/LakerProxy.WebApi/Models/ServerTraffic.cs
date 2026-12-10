@@ -100,7 +100,7 @@ namespace LakerProxy.WebApi.Models
     /// <summary>An ip address (ipv6: its /64), or a network as "address/prefix": ipv4 /8 to /32, ipv6 /16 to /64.</summary>
     public string Address { get; set; } = "";
 
-    /// <summary>0 or less: until the server restarts.</summary>
+    /// <summary>0 or less: without an end.</summary>
     public int Minutes { get; set; }
 
     /// <summary>Optional: why, shown in the list of blocked addresses.</summary>
@@ -122,7 +122,7 @@ namespace LakerProxy.WebApi.Models
     /// <summary>An ipv4 address, or an ipv6 /64 network written as "prefix::/64".</summary>
     public string Address { get; set; } = "";
 
-    /// <summary>Utc; not set: until the server restarts.</summary>
+    /// <summary>Utc; not set: without an end.</summary>
     public DateTime? ExpiresAt { get; set; }
 
     /// <summary>Utc, when the block was first made.</summary>

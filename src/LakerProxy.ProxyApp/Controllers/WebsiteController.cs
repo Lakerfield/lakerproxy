@@ -96,7 +96,7 @@ namespace LakerProxy.ProxyApp.Controllers
           DestinationAcceptAnyCertificate = value.DestinationAcceptAnyCertificate,
           Servers = await ConvertServerNamesToIds(value.Servers),
           Filter = (FilterKind)value.Filter,
-          FilterAcl = await TestFilterAcl(value.FilterAcl),
+          FilterAcl = await AclValidation.Test(Services, value.FilterAcl, "FilterAcl"),
           FilterDestination = value.FilterDestination,
           MaxRequestBodySize = WebsiteConvert.ConvertToMaxRequestBodySize(value.MaxRequestBodySize),
           MaxWebsiteDataSize = WebsiteConvert.ConvertToMaxWebsiteDataSize(value.MaxWebsiteDataSize),
@@ -140,38 +140,6 @@ namespace LakerProxy.ProxyApp.Controllers
       var server = await Services.Server().GetById(primaryServerId);
       if (server != null && !ShortGuid.IsEmpty(server.AcmeAccount))
         website.AcmeAccount = server.AcmeAccount;
-    }
-
-    /// <summary>
-    /// Every entry is an ip address, a cidr range or "@name" of an existing acl list, optionally
-    /// followed by "# comment". Lines are stored as typed (comments included), blank lines dropped.
-    /// </summary>
-    private async Task<List<string>> TestFilterAcl(IEnumerable<string> acls)
-    {
-      var result = new List<string>();
-      foreach (var line in acls.Select(a => (a ?? "").Trim()).Where(a => a.Length > 0))
-      {
-        var acl = AclEntry.StripComment(line);
-        if (acl.Length == 0)
-        {
-          // comment-only line, kept for the reader
-          result.Add(line);
-          continue;
-        }
-
-        if (AclLabel.TryParse(acl, out var name))
-        {
-          if (await Services.AclList().Find(name) == null)
-            throw new OperationAbortedException($"Unknown acl list '{AclLabel.Format(name)}' in FilterAcl");
-          result.Add(line);
-          continue;
-        }
-
-        if (!Yarp.AclNetwork.TryParse(acl, out _))
-          throw new OperationAbortedException($"Cannot parse FilterAcl {acl}");
-        result.Add(line);
-      }
-      return result;
     }
 
     // POST: api/website/5/websitedata
@@ -280,7 +248,7 @@ namespace LakerProxy.ProxyApp.Controllers
         website.DestinationAcceptAnyCertificate = value.DestinationAcceptAnyCertificate;
         website.Servers = await ConvertServerNamesToIds(value.Servers);
         website.Filter = (FilterKind)value.Filter;
-        website.FilterAcl = await TestFilterAcl(value.FilterAcl);
+        website.FilterAcl = await AclValidation.Test(Services, value.FilterAcl, "FilterAcl");
         website.FilterDestination = value.FilterDestination;
         website.AcmeAccount = await ConvertAcmeAccountCodeToId(value.AcmeAccount);
         await ApplyDefaultAcmeAccount(website);

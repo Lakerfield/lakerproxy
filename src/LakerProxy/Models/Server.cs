@@ -24,6 +24,17 @@ namespace LakerProxy.Models
 
     public string Comments { get; set; }
 
+    /// <summary>
+    /// Addresses this server never blocks, next to the allow list of its configuration file:
+    /// ip addresses, cidr ranges or "@name" references to an acl list, as in Website.FilterAcl.
+    /// </summary>
+    private List<string> _allowAcl;
+    public List<string> AllowAcl
+    {
+      get => _allowAcl ??= new List<string>();
+      set => _allowAcl = value;
+    }
+
     private List<CertificateData> _certificates;
     public List<CertificateData> Certificates
     {

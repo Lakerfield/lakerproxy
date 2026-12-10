@@ -12,7 +12,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
   /// <summary>
   /// The addresses the connected server refuses: blocks made by hand or by the server itself
   /// (repeated login failures, suspicious requests), with the option to lift one, and the
-  /// blocklist feeds with their entries. The blocks live in memory of that one server.
+  /// blocklist feeds with their entries. Blocks made by hand or by a server are stored in the database and shared by all servers; the counters are those of this one server.
   /// </summary>
   public class BlockedAddressesViewModel : Screen
   {
@@ -41,12 +41,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       set
       {
         if (Equals(value, _selectedAddress)) return;
-        // a click on a row puts its address in the input field, to adjust and block; not when
-        // a refresh selects the same address again, that would wipe what was typed meanwhile
+        // a click on a row puts its address and reason in the input fields, to adjust and
+        // block or extend; not when a refresh selects the same address again, that would wipe
+        // what was typed meanwhile
         var copy = value != null && value.Address != _selectedAddress?.Address;
         _selectedAddress = value;
         if (copy)
+        {
           NewAddress = value.Address;
+          NewReason = OwnReason(value);
+        }
         NotifyOfPropertyChange();
         NotifyOfPropertyChange(() => CanUnblock);
         NotifyOfPropertyChange(() => CanExtend);
@@ -61,7 +65,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       new BlockDuration("1 hour", 60),
       new BlockDuration("1 day", 24 * 60),
       new BlockDuration("1 week", 7 * 24 * 60),
-      new BlockDuration("until restart", 0),
+      new BlockDuration("permanent", 0),
     };
 
     private BlockDuration _selectedBlockDuration;
@@ -89,6 +93,41 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         _newAddress = value;
         NotifyOfPropertyChange();
         NotifyOfPropertyChange(() => CanAdd);
+      }
+    }
+
+    /// <summary>
+    /// The reason of a block without what the server adds to a block made by hand
+    /// ("(blocked from address)"); nothing for a feed entry, its reason is the feed
+    /// </summary>
+    private static string OwnReason(BlockedAddressViewModel row)
+    {
+      if (row == null || row.FromFeed)
+        return "";
+
+      var reason = (row.Reason ?? "").Trim();
+      const string marker = "blocked from ";
+      if (reason.StartsWith(marker, StringComparison.Ordinal))
+        return "";
+      var index = reason.LastIndexOf(" (" + marker, StringComparison.Ordinal);
+      if (index >= 0 && reason.EndsWith(")", StringComparison.Ordinal))
+        reason = reason.Substring(0, index).Trim();
+      return reason;
+    }
+
+    private string _newReason = "";
+    /// <summary>
+    /// Why the address is blocked by hand; empty: "added by hand". Selecting a row puts its
+    /// reason here; Extend gives a changed one to the selected block
+    /// </summary>
+    public string NewReason
+    {
+      get { return _newReason; }
+      set
+      {
+        if (Equals(value, _newReason)) return;
+        _newReason = value;
+        NotifyOfPropertyChange();
       }
     }
 
@@ -179,8 +218,10 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
       try
       {
-        var result = await _client.TrafficBlock(address, duration.Minutes, "added by hand");
+        var reason = (NewReason ?? "").Trim();
+        var result = await _client.TrafficBlock(address, duration.Minutes, reason.Length > 0 ? reason : "added by hand");
         NewAddress = "";
+        NewReason = "";
         await Load();
         Status = $"Blocked {result.Address} for {duration.Name}, {result.DroppedRequests} open request(s) dropped";
       }
@@ -196,8 +237,10 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     /// <summary>
-    /// Moves the end of the selected block to the chosen duration from now; source, reason and
-    /// counters stay. The server never makes a block shorter.
+    /// Moves the end of the selected block to the chosen duration from now; the counters stay.
+    /// With the reason changed the block gets that reason (and counts as made by hand); with
+    /// the reason as it was, or empty, it keeps its source and reason. The server never makes
+    /// a block shorter.
     /// </summary>
     public async void Extend()
     {
@@ -208,9 +251,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
       try
       {
-        await _client.TrafficBlock(row.Address, duration.Minutes, extend: true);
+        var reason = (NewReason ?? "").Trim();
+        var changed = reason.Length > 0 && reason != OwnReason(row);
+        if (changed)
+          await _client.TrafficBlock(row.Address, duration.Minutes, reason);
+        else
+          await _client.TrafficBlock(row.Address, duration.Minutes, extend: true);
         await Load();
-        Status = $"{row.Address} is blocked for at least {duration.Name} from now";
+        Status = changed
+          ? $"{row.Address} is blocked for at least {duration.Name} from now, reason updated"
+          : $"{row.Address} is blocked for at least {duration.Name} from now";
       }
       catch (Exception exception)
       {
@@ -300,7 +350,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         if (_block.FromFeed)
           return "while on the feed";
         if (_block.ExpiresAt == null)
-          return "until restart";
+          return "permanent";
         return _block.ExpiresAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
       }
     }

@@ -21,10 +21,12 @@
       <Button x:Name="Unblock" Content="Unblock" Padding="8,2" Margin="8,0,0,0" ToolTip="Lift the block of the selected address (not for feed entries: the feed would bring them back)" />
 
       <ComboBox ItemsSource="{Binding BlockDurations}" SelectedItem="{Binding SelectedBlockDuration}" DisplayMemberPath="Name" Width="110" Margin="24,0,0,0" VerticalContentAlignment="Center" ToolTip="How long a new block lasts, and to where Extend moves the end of the selected block" />
-      <Button x:Name="Extend" Content="Extend" Padding="8,2" Margin="4,0,0,0" ToolTip="Move the end of the selected block to the chosen duration from now; source, reason and counters stay. A block is never made shorter" />
+      <Button x:Name="Extend" Content="Extend" Padding="8,2" Margin="4,0,0,0" ToolTip="Move the end of the selected block to the chosen duration from now; the counters stay. With the reason changed the block gets that reason, otherwise it keeps its source and reason. A block is never made shorter" />
 
       <TextBlock Text="Address" VerticalAlignment="Center" Margin="24,0,4,0" />
       <TextBox Text="{Binding NewAddress, UpdateSourceTrigger=PropertyChanged}" Width="190" VerticalContentAlignment="Center" FontFamily="Consolas" ToolTip="An ip address, or a network of any size written as address/prefix, e.g. 1.2.3.0/22 or 2001:db8::/32 (ipv4 from /8, ipv6 from /16 to /64); an ipv6 address blocks its whole /64. Selecting a row puts its address here, to adjust" />
+      <TextBlock Text="Reason" VerticalAlignment="Center" Margin="8,0,4,0" />
+      <TextBox Text="{Binding NewReason, UpdateSourceTrigger=PropertyChanged}" Width="220" MaxLength="200" VerticalContentAlignment="Center" ToolTip="Why you block this address, shown in the Reason column; empty: 'added by hand'. Selecting a row puts its reason here; Extend gives a changed reason to the selected block" />
       <Button x:Name="Add" Content="Block" Padding="8,2" Margin="4,0,0,0" ToolTip="Block the typed address for the chosen duration" />
     </StackPanel>
 

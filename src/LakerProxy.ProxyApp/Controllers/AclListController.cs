@@ -126,11 +126,11 @@ namespace LakerProxy.ProxyApp.Controllers
         if (validation != null)
           return validation;
 
-        // websites reference the list by name, so a rename would silently detach them
+        // websites and servers reference the list by name, so a rename would silently detach them
         var usage = await GetUsage();
         var usedBy = usage.GetValueOrDefault(list.Name) ?? new List<string>();
         if (!string.Equals(AclLabel.NormalizeName(value.Name), list.Name, StringComparison.Ordinal) && usedBy.Count > 0)
-          return GenerateErrorBadRequest("name", $"AclList '{list.Name}' is referenced by {usedBy.Count} website(s) and cannot be renamed: {string.Join(", ", usedBy)}");
+          return GenerateErrorBadRequest("name", $"AclList '{list.Name}' is in use in {usedBy.Count} place(s) and cannot be renamed: {string.Join(", ", usedBy)}");
 
         list.Name = value.Name;
         list.Entries = value.Entries.ToList();
@@ -166,7 +166,7 @@ namespace LakerProxy.ProxyApp.Controllers
         var usage = await GetUsage();
         var usedBy = usage.GetValueOrDefault(list.Name);
         if (usedBy != null && usedBy.Count > 0)
-          return GenerateErrorBadRequest("name", $"AclList '{list.Name}' is referenced by {usedBy.Count} website(s) and cannot be deleted: {string.Join(", ", usedBy)}");
+          return GenerateErrorBadRequest("name", $"AclList '{list.Name}' is in use in {usedBy.Count} place(s) and cannot be deleted: {string.Join(", ", usedBy)}");
 
         await Services.AclList().Delete(list, Context.Empty.Add(user));
 
@@ -206,7 +206,8 @@ namespace LakerProxy.ProxyApp.Controllers
     }
 
     /// <summary>
-    /// List name to the hostnames of the websites referencing it
+    /// List name to the hostnames of the websites referencing it, and "server name" for a
+    /// server that has it in its allow list
     /// </summary>
     private async Task<Dictionary<string, List<string>>> GetUsage()
     {
@@ -221,6 +222,19 @@ namespace LakerProxy.ProxyApp.Controllers
             usage[name] = hostnames = new List<string>();
           if (!hostnames.Contains(website.Hostname))
             hostnames.Add(website.Hostname);
+        }
+      }
+      foreach (var server in await Services.Server().GetAll())
+      {
+        foreach (var entry in server.AllowAcl)
+        {
+          if (!AclLabel.TryParse(AclEntry.StripComment(entry), out var name))
+            continue;
+          if (!usage.TryGetValue(name, out var users))
+            usage[name] = users = new List<string>();
+          var text = $"server {server.Name}";
+          if (!users.Contains(text))
+            users.Add(text);
         }
       }
       return usage;
