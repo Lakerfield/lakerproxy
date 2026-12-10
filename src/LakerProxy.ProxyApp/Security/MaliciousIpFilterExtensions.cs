@@ -33,9 +33,12 @@ public static class MaliciousIpFilterExtensions
       return blocklist;
     });
     services.AddSingleton<BlocklistFeedLoader>();
+    services.AddSingleton<ScanRuleState>();
+    services.AddSingleton<ScanScoreTracker>(_ => new ScanScoreTracker());
     services.AddHostedService<MaliciousIpRuntimeCleanupService>();
     services.AddHostedService<IpBlockSyncService>();
     services.AddHostedService<AllowListSyncService>();
+    services.AddHostedService<ScanRuleSyncService>();
     services.AddHostedService<BlocklistFeedRefreshService>();
 
     return services;

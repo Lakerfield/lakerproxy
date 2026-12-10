@@ -89,6 +89,9 @@
         <TextBlock Text="Tags (words separated by space)" Margin="0,8,0,0" />
         <TextBox Text="{Binding TagsText}" ToolTip="Free-form words to group and filter websites in the manager, e.g. 'customer-x production'" />
 
+        <TextBlock Text="Skip scan rules (codes separated by space)" Margin="0,8,0,0" />
+        <TextBox Text="{Binding ScanRulesSkippedText}" ToolTip="Scan rules that do not count for requests to this website, by their code (see the scan rules tab), e.g. 'php' on a website that runs php. All other rules keep counting" />
+
         <TextBlock Text="Comments" Margin="0,8,0,0" />
         <TextBox Text="{Binding Entity.Comments}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
 

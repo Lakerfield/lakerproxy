@@ -48,6 +48,12 @@ namespace LakerProxy.ProxyApp.ApiExtensions
 
       result.FilterAclResolved = await lookups.ResolveFilterAcl(entity.FilterAcl);
       result.AcmeAccount = await lookups.AcmeAccountCode(entity.AcmeAccount);
+      foreach (var rule in entity.ScanRulesSkipped)
+      {
+        var code = await lookups.ScanRuleCode(rule);
+        if (!string.IsNullOrWhiteSpace(code))
+          result.ScanRulesSkipped.Add(code);
+      }
       result.AcmeChallengeLabel = await lookups.AcmeChallengeLabel(entity.PrimaryServer, entity.Hostname);
 
       result.MaxRequestBodySize = ConvertToMaxRequestBodySizeString(entity.MaxRequestBodySize);

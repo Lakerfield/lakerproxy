@@ -85,6 +85,16 @@ namespace LakerProxy.WebApi.Models
       set => _tags = value;
     }
 
+    private List<string> _scanRulesSkipped;
+    /// <summary>
+    /// Codes of the scan rules that do not count for requests to this website
+    /// </summary>
+    public List<string> ScanRulesSkipped
+    {
+      get => _scanRulesSkipped ??= new List<string>();
+      set => _scanRulesSkipped = value;
+    }
+
     public WebsiteCertificate[]? Certificates { get; set; }
 
 

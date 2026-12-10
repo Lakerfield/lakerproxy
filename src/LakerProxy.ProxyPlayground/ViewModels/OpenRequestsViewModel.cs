@@ -187,7 +187,81 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         _ = Task.Run(() => ReadLoop(ct), ct);
         _timer.Start();
       }
+      SubscribeIpData();
       return base.OnActivateAsync(cancellationToken);
+    }
+
+    private bool _ipDataSubscribed;
+    private bool _updatingIpData;
+
+    /// <summary>What ip data (owner and country per address) is loaded, see IpToAsn</summary>
+    public string IpDataStatus => IpToAsn.Status;
+
+    public bool CanUpdateIpData => !_updatingIpData;
+
+    /// <summary>
+    /// Downloads the ip data again; the only moment the manager fetches it
+    /// </summary>
+    public async void UpdateIpData()
+    {
+      if (_updatingIpData)
+        return;
+      _updatingIpData = true;
+      NotifyOfPropertyChange(() => CanUpdateIpData);
+      try
+      {
+        await IpToAsn.Update();
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Download of the ip data failed", exception);
+      }
+      finally
+      {
+        _updatingIpData = false;
+        NotifyOfPropertyChange(() => CanUpdateIpData);
+      }
+    }
+
+    public void OpenIpDataSite()
+    {
+      try
+      {
+        IpToAsn.OpenWebsite();
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Cannot open the website", exception);
+      }
+    }
+
+    private void SubscribeIpData()
+    {
+      if (_ipDataSubscribed)
+        return;
+      _ipDataSubscribed = true;
+      IpToAsn.Changed += OnIpDataChanged;
+      // reads the file kept on this computer, never downloads
+      IpToAsn.EnsureLoaded();
+    }
+
+    private void UnsubscribeIpData()
+    {
+      if (!_ipDataSubscribed)
+        return;
+      _ipDataSubscribed = false;
+      IpToAsn.Changed -= OnIpDataChanged;
+    }
+
+    // comes from the thread that loaded the ip data
+    private void OnIpDataChanged()
+    {
+      Execute.BeginOnUIThread(() =>
+      {
+        NotifyOfPropertyChange(() => IpDataStatus);
+        foreach (var row in Requests)
+          row.Refresh();
+      });
     }
 
     protected override Task OnDeactivateAsync(bool close, CancellationToken cancellationToken)
@@ -197,6 +271,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         _cts?.Cancel();
         _cts = null;
         _timer.Stop();
+        UnsubscribeIpData();
       }
       return base.OnDeactivateAsync(close, cancellationToken);
     }
@@ -496,6 +571,33 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     public long Id => _request.Id;
     public string RemoteIp => _request.RemoteIp;
+
+    // owner and country of the address, from the ip data on this computer (see IpToAsn);
+    // looked up again when other ip data was loaded
+    private object _ipDataVersion;
+    private IpToAsnEntry _ipData;
+    private IpToAsnEntry IpData
+    {
+      get
+      {
+        var version = IpToAsn.Version;
+        if (!ReferenceEquals(version, _ipDataVersion))
+        {
+          _ipData = IpToAsn.Lookup(RemoteIp);
+          _ipDataVersion = version;
+        }
+        return _ipData;
+      }
+    }
+
+    /// <summary>Two letter country code; empty without ip data or for an unknown address</summary>
+    public string Country => IpData?.Country ?? "";
+
+    /// <summary>"AS15169 GOOGLE - Google LLC"; empty without ip data or for an unknown address</summary>
+    public string Network => IpData?.Text ?? "";
+
+    /// <summary>Sort value of the network column</summary>
+    public long Asn => IpData?.Asn ?? 0;
     public string Host => _request.Host;
     public bool IsWebSocket => _request.WebSocket;
     public string Kind => _request.WebSocket ? "websocket" : "http";

@@ -21,6 +21,7 @@ namespace LakerProxy.ProxyApp.ApiExtensions
     private Dictionary<ShortGuid, Server>? _servers;
     private Dictionary<ShortGuid, string>? _acmeAccountCodes;
     private Dictionary<string, AclList>? _aclLists;
+    private Dictionary<ShortGuid, string>? _scanRuleCodes;
 
     public ApiLookups(AppServices services)
     {
@@ -67,6 +68,21 @@ namespace LakerProxy.ProxyApp.ApiExtensions
         .ToDictionary(g => g.Key, g => g.First().Code ?? "");
 
       return _acmeAccountCodes.GetValueOrDefault(id, "");
+    }
+
+    /// <summary>
+    /// Empty for a rule that no longer exists
+    /// </summary>
+    public async ValueTask<string> ScanRuleCode(ShortGuid id)
+    {
+      if (ShortGuid.IsEmpty(id))
+        return "";
+
+      _scanRuleCodes ??= (await _services.ScanRule().GetAll())
+        .GroupBy(r => r.Id)
+        .ToDictionary(g => g.Key, g => g.First().Code ?? "");
+
+      return _scanRuleCodes.GetValueOrDefault(id, "");
     }
 
     /// <summary>

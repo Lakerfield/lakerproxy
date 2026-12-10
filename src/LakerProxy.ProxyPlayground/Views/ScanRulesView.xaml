@@ -1,0 +1,124 @@
+<UserControl x:Class="LakerProxy.ProxyPlayground.Views.ScanRulesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinHeight="200" MinWidth="300">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Orientation="Horizontal">
+
+      <Button x:Name="Refresh" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowSync}" ToolTip="Refresh" />
+      <Button x:Name="New" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Add}" ToolTip="New scan rule" Margin="8,0,0,0" />
+      <Button x:Name="Edit" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Edit}" ToolTip="Edit" />
+      <Button x:Name="Copy" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Copy}" ToolTip="Copy" />
+      <Button x:Name="Delete" Style="{StaticResource DangerIconButton}" Content="{StaticResource Icon.Delete}" ToolTip="Delete" Margin="8,0,0,0" />
+
+      <TextBlock VerticalAlignment="Center" Foreground="DimGray" Margin="16,0,0,0"
+                 Text="A request that hits a rule adds its score to the address; the request itself still goes to the website" />
+
+    </StackPanel>
+
+    <!-- when an address is blocked: one set of limits for all rules and all servers -->
+    <StackPanel Orientation="Horizontal" Grid.Row="1" Margin="0,6,0,6">
+      <TextBlock Text="Block an address at score" VerticalAlignment="Center" />
+      <TextBox Text="{Binding Threshold}" Width="50" Margin="6,0,6,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="The scores of the rules an address hits are added up; at this total it is blocked. A rule with this score blocks at its first hit" />
+      <TextBlock Text="within" VerticalAlignment="Center" />
+      <TextBox Text="{Binding WindowSeconds}" Width="60" Margin="6,0,6,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="Seconds, counted from the first hit of the address; after that its score starts at zero again. Counted per server" />
+      <TextBlock Text="seconds, for" VerticalAlignment="Center" />
+      <TextBox Text="{Binding BlockMinutes}" Width="60" Margin="6,0,6,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="Minutes the address is blocked (1440 is a day); permanent when a rule that blocks permanently had a part in it" />
+      <TextBlock Text="minutes" VerticalAlignment="Center" />
+      <Button x:Name="SaveSettings" Content="Save" Padding="8,2" Margin="12,0,0,0" ToolTip="Store these limits; all servers on the same database follow within a second" />
+    </StackPanel>
+
+    <DataGrid x:Name="ConnectionDataGrid"
+              ItemsSource="{Binding Entities}"
+              SelectedItem="{Binding SelectedEntity}"
+              AutoGenerateColumns="False"
+              CanUserAddRows="False"
+              IsReadOnly="True"
+              FontFamily="Consolas"
+              Grid.Row="2"
+              MouseDoubleClick="ConnectionDataGridMouseDoubleClick">
+
+      <!-- a rule that is switched off is greyed out -->
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Entity.Enabled}" Value="False">
+              <Setter Property="Foreground" Value="Gray" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+
+      <DataGrid.Columns>
+        <DataGridTextColumn IsReadOnly="True" Header="Code" Binding="{Binding Entity.Code}"/>
+        <DataGridTextColumn IsReadOnly="True" Header="Name" Binding="{Binding Entity.Name}"/>
+        <DataGridCheckBoxColumn IsReadOnly="True" Header="On" Binding="{Binding Entity.Enabled, Mode=OneWay}"/>
+        <DataGridTextColumn IsReadOnly="True" Header="Score" Binding="{Binding Entity.Score}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="HorizontalAlignment" Value="Right"/>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Block" Binding="{Binding BlockText}"/>
+        <DataGridTextColumn IsReadOnly="True" Header="Patterns" Binding="{Binding PatternsText}" MaxWidth="420">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="ToolTip" Value="{Binding Entity.Patterns, Converter={StaticResource StringsToMultiLineConverter}}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Regex" Binding="{Binding Entity.Regex}" MaxWidth="240">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="ToolTip" Value="{Binding Entity.Regex}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Skipped by" Binding="{Binding SkippedByCount}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="HorizontalAlignment" Value="Right"/>
+              <Setter Property="ToolTip" Value="{Binding SkippedByText}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn IsReadOnly="True" Header="Comments" Binding="{Binding Entity.Comments, Converter={StaticResource FirstLineConverter}}">
+          <DataGridTextColumn.CellStyle>
+            <Style TargetType="DataGridCell">
+              <Setter Property="ToolTip" Value="{Binding Entity.Comments}"/>
+              <Style.Triggers>
+                <Trigger Property="ToolTip" Value="">
+                  <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.CellStyle>
+        </DataGridTextColumn>
+      </DataGrid.Columns>
+
+    </DataGrid>
+
+  </Grid>
+</UserControl>

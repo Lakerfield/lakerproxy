@@ -603,8 +603,8 @@ public static class BlockSource
   public const string Manual = "manual";
   /// <summary>Herhaald mislukte logins op de management api.</summary>
   public const string AuthFailure = "auth-failure";
-  /// <summary>Een request die het suspicious request filter herkende.</summary>
-  public const string SuspiciousRequest = "suspicious-request";
+  /// <summary>Een adres dat met zijn requests over de scandrempel ging (zie ScanRuleSet).</summary>
+  public const string Scan = "scan";
   /// <summary>Geen runtime blokkade: een regel van een blocklist feed.</summary>
   public const string Feed = "feed";
 }

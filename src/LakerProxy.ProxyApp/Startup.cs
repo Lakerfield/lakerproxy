@@ -202,7 +202,6 @@ namespace LakerProxy.ProxyApp
       }
 
       app.UseMaliciousIpFilter();
-      app.UseMiddleware<SuspiciousRequestMiddleware>();
 
       app.UseWebsiteSelector();
 

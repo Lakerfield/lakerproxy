@@ -169,7 +169,7 @@ namespace LakerProxy.ProxyApp.Controllers
     // GET: api/v1/traffic/block
     /// <summary>
     /// The blocks in force on this server: first those made by hand or by a server itself
-    /// (repeated login failures, suspicious requests; shared through the database, counted
+    /// (repeated login failures, scan rules; shared through the database, counted
     /// per server), soonest to expire first, then the entries
     /// of the blocklist feeds. Every feed is listed with its status and totals; the entries of
     /// a large feed are left out.

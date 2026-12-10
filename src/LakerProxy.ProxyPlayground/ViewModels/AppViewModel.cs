@@ -42,6 +42,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange(() => CanOpenServers);
         NotifyOfPropertyChange(() => CanOpenAcmeAccounts);
         NotifyOfPropertyChange(() => CanOpenAclLists);
+        NotifyOfPropertyChange(() => CanOpenScanRules);
         NotifyOfPropertyChange(() => CanOpenLogs);
         NotifyOfPropertyChange(() => CanOpenAcmeLogs);
       }
@@ -136,6 +137,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     public bool CanOpenAclLists
+    {
+      get { return ConnectedServer != null; }
+    }
+
+    public async void OpenScanRules()
+    {
+      await OpenTab(new ScanRulesViewModel(ConnectedServer.Clone()));
+    }
+
+    public bool CanOpenScanRules
     {
       get { return ConnectedServer != null; }
     }

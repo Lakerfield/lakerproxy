@@ -741,7 +741,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     /// <summary>
-    /// Looks up the hostnames of all (or the selected) websites without using the
+    /// Looks up the hostnames of the selected websites (all when none is selected) without using the
     /// local dns cache and compares the addresses with those of the linked proxy servers.
     /// The form stays enabled; rows fill in as results come in.
     /// </summary>
@@ -754,7 +754,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       ShowDns = true;
       try
       {
-        var targets = SelectedEntities.Count > 1 ? SelectedEntities.ToList() : Entities.ToList();
+        var targets = SelectedEntities.Count > 0 ? SelectedEntities.ToList() : Entities.ToList();
 
         var session = await DnsCheckSession.CreateAsync(Client, ct);
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Caliburn.Micro;
+using LakerProxy.ProxyPlayground.Tools;
 using LakerProxy.WebApi;
 using LakerProxy.WebApi.Models;
 
@@ -11,7 +12,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   /// <summary>
   /// The addresses the connected server refuses: blocks made by hand or by the server itself
-  /// (repeated login failures, suspicious requests), with the option to lift one, and the
+  /// (repeated login failures, scan rules), with the option to lift one, and the
   /// blocklist feeds with their entries. Blocks made by hand or by a server are stored in the database and shared by all servers; the counters are those of this one server.
   /// </summary>
   public class BlockedAddressesViewModel : Screen
@@ -153,7 +154,88 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     protected override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
       await base.OnActivateAsync(cancellationToken);
+      SubscribeIpData();
       await Load();
+    }
+
+    protected override Task OnDeactivateAsync(bool close, CancellationToken cancellationToken)
+    {
+      if (close)
+        UnsubscribeIpData();
+      return base.OnDeactivateAsync(close, cancellationToken);
+    }
+
+    private bool _ipDataSubscribed;
+    private bool _updatingIpData;
+
+    /// <summary>What ip data (owner and country per address) is loaded, see IpToAsn</summary>
+    public string IpDataStatus => IpToAsn.Status;
+
+    public bool CanUpdateIpData => !_updatingIpData;
+
+    /// <summary>
+    /// Downloads the ip data again; the only moment the manager fetches it
+    /// </summary>
+    public async void UpdateIpData()
+    {
+      if (_updatingIpData)
+        return;
+      _updatingIpData = true;
+      NotifyOfPropertyChange(() => CanUpdateIpData);
+      try
+      {
+        await IpToAsn.Update();
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Download of the ip data failed", exception);
+      }
+      finally
+      {
+        _updatingIpData = false;
+        NotifyOfPropertyChange(() => CanUpdateIpData);
+      }
+    }
+
+    public void OpenIpDataSite()
+    {
+      try
+      {
+        IpToAsn.OpenWebsite();
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Cannot open the website", exception);
+      }
+    }
+
+    private void SubscribeIpData()
+    {
+      if (_ipDataSubscribed)
+        return;
+      _ipDataSubscribed = true;
+      IpToAsn.Changed += OnIpDataChanged;
+      // reads the file kept on this computer, never downloads
+      IpToAsn.EnsureLoaded();
+    }
+
+    private void UnsubscribeIpData()
+    {
+      if (!_ipDataSubscribed)
+        return;
+      _ipDataSubscribed = false;
+      IpToAsn.Changed -= OnIpDataChanged;
+    }
+
+    // comes from the thread that loaded the ip data
+    private void OnIpDataChanged()
+    {
+      Execute.BeginOnUIThread(() =>
+      {
+        NotifyOfPropertyChange(() => IpDataStatus);
+        foreach (var row in Addresses)
+          row.Refresh();
+      });
     }
 
     public async void Refresh()
@@ -316,7 +398,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
   }
 
-  public class BlockedAddressViewModel
+  public class BlockedAddressViewModel : PropertyChangedBase
   {
     private readonly BlockedAddress _block;
 
@@ -327,7 +409,34 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 
     public string Address => _block.Address;
 
-    /// <summary>Who or what blocked: manual, auth-failure or suspicious-request</summary>
+    // owner and country of the address, from the ip data on this computer (see IpToAsn);
+    // looked up again when other ip data was loaded
+    private object _ipDataVersion;
+    private IpToAsnEntry _ipData;
+    private IpToAsnEntry IpData
+    {
+      get
+      {
+        var version = IpToAsn.Version;
+        if (!ReferenceEquals(version, _ipDataVersion))
+        {
+          _ipData = IpToAsn.Lookup(Address);
+          _ipDataVersion = version;
+        }
+        return _ipData;
+      }
+    }
+
+    /// <summary>Two letter country code; empty without ip data or for an unknown address</summary>
+    public string Country => IpData?.Country ?? "";
+
+    /// <summary>"AS15169 GOOGLE - Google LLC"; empty without ip data or for an unknown address</summary>
+    public string Network => IpData?.Text ?? "";
+
+    /// <summary>Sort value of the network column</summary>
+    public long Asn => IpData?.Asn ?? 0;
+
+    /// <summary>Who or what blocked: manual, auth-failure or scan</summary>
     public string Source => _block.Source;
 
     /// <summary>Why, e.g. the request that triggered the block</summary>

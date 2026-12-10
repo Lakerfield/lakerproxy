@@ -151,6 +151,20 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
     }
 
+    /// <summary>
+    /// Codes of the scan rules this website opts out of, as one space separated string.
+    /// The setter assigns a new list so a cloned entity never shares the list with the original.
+    /// </summary>
+    public string ScanRulesSkippedText
+    {
+      get { return string.Join(" ", Entity.ScanRulesSkipped); }
+      set
+      {
+        Entity.ScanRulesSkipped = Entity.NormalizeTags(value);
+        NotifyOfPropertyChange();
+      }
+    }
+
 
     /// <summary>
     /// Grid column: the destination protocol, empty for kinds that do not forward requests

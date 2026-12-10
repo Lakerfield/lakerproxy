@@ -44,6 +44,17 @@ namespace LakerProxy.Models
     public string FilterDestination { get; set; } = "";
 
 
+    /// <summary>
+    /// The scan rules that do not count for requests to this website (ScanRule ids), e.g. the
+    /// php rules on the one website that runs php
+    /// </summary>
+    private List<ShortGuid>? _scanRulesSkipped;
+    public List<ShortGuid> ScanRulesSkipped
+    {
+      get => _scanRulesSkipped ??= new List<ShortGuid>();
+      set => _scanRulesSkipped = value;
+    }
+
     public bool ForceRenew { get; set; }
 
     public long MaxRequestBodySize { get; set; } = 0;

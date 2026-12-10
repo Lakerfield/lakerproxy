@@ -28,12 +28,12 @@
       <Button x:Name="Export" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowExport}" ToolTip="Export selected website(s) to file: configuration, certificate with key and uploaded zip (backup or move to another proxy)" Margin="8,0,0,0" />
       <Button x:Name="Import" Style="{StaticResource IconButton}" Content="{StaticResource Icon.ArrowImport}" ToolTip="Import website export file(s) into this proxy, optionally adding extra tags; unknown server names and acme account fall back to this server" />
 
-      <Button x:Name="CheckDns" Style="{StaticResource IconButton}" Content="{StaticResource Icon.GlobeSearch}" ToolTip="Check DNS of all hostnames (no cache); with multiple rows selected only those" Margin="8,0,0,0" />
+      <Button x:Name="CheckDns" Style="{StaticResource IconButton}" Content="{StaticResource Icon.GlobeSearch}" ToolTip="Check DNS of the selected hostnames (no cache); of all hostnames when no row is selected (Ctrl+click a selected row to deselect it)" Margin="8,0,0,0" />
 
-      <ToggleButton IsChecked="{Binding ShowAcmeLog}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentBulletList}" ToolTip="Show live acme log" Margin="8,0,0,0" />
-      <Button x:Name="BlockedAddresses" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Shield}" ToolTip="Blocked addresses: what this server refuses (blocked by hand, after repeated login failures, by the suspicious request filter or by a blocklist feed), why, how much it stopped, and lift a block" />
+      <ToggleButton IsChecked="{Binding ShowAcmeLog}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentCertificate}" ToolTip="Show live acme log" Margin="8,0,0,0" />
+      <Button x:Name="BlockedAddresses" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Shield}" ToolTip="Blocked addresses: what this server refuses (blocked by hand, after repeated login failures, by the scan rules or by a blocklist feed), why, how much it stopped, and lift a block" />
       <ToggleButton IsChecked="{Binding ShowTraffic}" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Pulse}" ToolTip="Show live traffic per website (polls the server once per second while on)" />
-      <Button x:Name="OpenRequests" Style="{StaticResource IconButton}" Content="{StaticResource Icon.PlugConnected}" ToolTip="Watch the requests live: who is connected and what just came in, with the address, of the selected website or of all websites when none is selected; an address can be blocked from there" />
+      <Button x:Name="OpenRequests" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Eye}" ToolTip="Watch the requests live: who is connected and what just came in, with the address, of the selected website or of all websites when none is selected; an address can be blocked from there" />
 
       <TextBlock Text="Hostname" VerticalAlignment="Center" Margin="16,0,4,0" />
       <TextBox Text="{Binding HostnameFilter, UpdateSourceTrigger=PropertyChanged}"

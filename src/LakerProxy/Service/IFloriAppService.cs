@@ -57,6 +57,19 @@ namespace LakerProxy.Service
     Task Unblock(string address);
   }
 
+  public interface IScanRuleCollection : IBaseObservableCollection<ScanRule>, ISaveToCollection<ScanRule>, IDeleteFromCollection<ScanRule>
+  {
+    Task<ScanRule?> Find(string code);
+  }
+
+  public interface IScanSettingsCollection : IBaseObservableCollection<ScanSettings>, ISaveToCollection<ScanSettings>
+  {
+    /// <summary>
+    /// The one settings document; null when it was never saved
+    /// </summary>
+    Task<ScanSettings?> Get();
+  }
+
   public interface IWebsiteDataCollection : IBaseCollection<WebsiteData>, ISaveToCollection<WebsiteData>
   {
     Task<WebsiteData?> GetLatest();

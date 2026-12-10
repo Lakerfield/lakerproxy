@@ -102,6 +102,7 @@ namespace LakerProxy.ProxyApp.Controllers
           MaxWebsiteDataSize = WebsiteConvert.ConvertToMaxWebsiteDataSize(value.MaxWebsiteDataSize),
           Comments = value.Comments,
           Tags = ApiEntity.NormalizeTags(value.Tags),
+          ScanRulesSkipped = await ConvertScanRuleCodesToIds(value.ScanRulesSkipped),
           //CreatedBy =
           //CreatedAt = 
         };
@@ -128,6 +129,23 @@ namespace LakerProxy.ProxyApp.Controllers
     /// <summary>
     /// A website without an acme account uses the account of its primary (first) server.
     /// </summary>
+    /// <summary>
+    /// The website keeps the id of a scan rule it opts out of; the api speaks in codes
+    /// </summary>
+    private async Task<List<ShortGuid>> ConvertScanRuleCodesToIds(IEnumerable<string> codes)
+    {
+      var result = new List<ShortGuid>();
+      foreach (var code in (codes ?? Enumerable.Empty<string>()).Select(c => (c ?? "").Trim()).Where(c => c.Length > 0))
+      {
+        var rule = await Services.ScanRule().Find(code);
+        if (rule == null)
+          throw new OperationAbortedException($"Unknown scan rule '{code}' in ScanRulesSkipped");
+        if (!result.Contains(rule.Id))
+          result.Add(rule.Id);
+      }
+      return result;
+    }
+
     private async Task ApplyDefaultAcmeAccount(Entity website)
     {
       if (!ShortGuid.IsEmpty(website.AcmeAccount))
@@ -256,6 +274,7 @@ namespace LakerProxy.ProxyApp.Controllers
         website.MaxWebsiteDataSize = WebsiteConvert.ConvertToMaxWebsiteDataSize(value.MaxWebsiteDataSize);
         website.Comments = value.Comments;
         website.Tags = ApiEntity.NormalizeTags(value.Tags);
+        website.ScanRulesSkipped = await ConvertScanRuleCodesToIds(value.ScanRulesSkipped);
 
         await Services.Website().Save(website, dbContext);
 

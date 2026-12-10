@@ -1,0 +1,69 @@
+<Window x:Class="LakerProxy.ProxyPlayground.Views.ScanRuleView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Scan rule" MinHeight="420" MinWidth="560"
+        WindowStartupLocation="CenterOwner"
+        SizeToContent="WidthAndHeight">
+  <Grid Margin="8,0,8,8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="300"/>
+        <ColumnDefinition Width="*" MinWidth="240"/>
+      </Grid.ColumnDefinitions>
+
+      <StackPanel Grid.Column="0" Margin="0,0,8,0">
+
+        <TextBlock Text="Code (single word; shown as the cause of a block)" />
+        <TextBox x:Name="Code" ToolTip="Letters, digits, '-' and '_'. A website opts out of the rule with this code" />
+
+        <TextBlock Text="Name" Margin="0,8,0,0" />
+        <TextBox Text="{Binding Entity.Name}" />
+
+        <CheckBox IsChecked="{Binding Entity.Enabled}" Content="Enabled" Margin="0,8,0,0" />
+
+        <TextBlock Text="Patterns, one per line: text to find in the url (e.g. .php or /wp-)" Margin="0,8,0,0" />
+        <TextBox AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="140" MaxHeight="260" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                 Text="{Binding Entity.Patterns, Mode=TwoWay, Converter={StaticResource StringsToMultiLineConverter}}"
+                 ToolTip="One of them in the url (path and query) is a hit; upper and lower case are the same. The url is tested as it came in and once more url decoded, so /%2eenv is found as /.env" />
+
+        <TextBlock Text="Regex (optional)" Margin="0,8,0,0" />
+        <TextBox Text="{Binding Entity.Regex}" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="420" MaxHeight="120" VerticalScrollBarVisibility="Auto"
+                 ToolTip="With patterns: a url with one of the patterns must match the regex as well (the patterns keep the regex away from other urls). Without patterns the regex is tested on every request. .NET syntax without backreferences and lookarounds; case does not matter" />
+
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Margin="8,0,0,0">
+
+        <TextBlock Text="Score per hit" />
+        <TextBox Text="{Binding Entity.Score}" ToolTip="Added to the score of the address at every hit. An address is blocked at the score set above the list of rules (100 by default), so a rule with that score blocks at its first hit" />
+
+        <CheckBox IsChecked="{Binding Entity.BlockPermanently}" Content="Block permanently" Margin="0,8,0,0"
+                  ToolTip="When an address goes over the threshold and this rule had a part in it, the block has no end instead of the usual duration" />
+
+        <TextBlock Text="Comments" Margin="0,8,0,0" />
+        <TextBox Text="{Binding Entity.Comments}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxWidth="320" />
+
+        <TextBlock Text="Skipped by these websites (read-only)" Margin="0,8,0,0" />
+        <TextBox Text="{Binding SkippedByText, Mode=OneWay}" IsReadOnly="True" Foreground="DimGray" AcceptsReturn="True" MinHeight="100" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                 ToolTip="Set on the website: 'Skip scan rules'" />
+
+      </StackPanel>
+
+    </Grid>
+
+    <Grid Grid.Row="1" Height="24" Margin="0,8,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Button Name="Ok" Content="Ok" />
+      <Button Name="Cancel" Content="Cancel" Grid.Column="1" />
+    </Grid>
+
+  </Grid>
+</Window>

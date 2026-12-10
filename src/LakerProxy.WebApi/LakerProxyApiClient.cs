@@ -204,6 +204,71 @@ namespace LakerProxy.WebApi
 
     #endregion
 
+    #region ScanRule
+
+    public async Task<IReadOnlyCollection<ScanRule>> ScanRuleGet()
+    {
+      var request = CreateRequest(HttpMethod.Get, "/api/v1/scanrule");
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var results = await response.Content.ReadFromJsonAsync<List<ScanRule>>(_jsonSerializerOptions);
+      return results;
+    }
+
+    public async Task<ScanRule> ScanRulePost(ScanRule scanRule)
+    {
+      var request = CreateRequest(HttpMethod.Post, "/api/v1/scanrule", scanRule);
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<ScanRule>(_jsonSerializerOptions);
+      return result;
+    }
+
+    public async Task<ScanRule> ScanRulePut(ScanRule scanRule)
+    {
+      var request = CreateRequest(HttpMethod.Put, $"/api/v1/scanrule/{scanRule.Id}", scanRule);
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<ScanRule>(_jsonSerializerOptions);
+      return result;
+    }
+
+    public async Task ScanRuleDelete(string id)
+    {
+      var request = CreateRequest(HttpMethod.Delete, $"/api/v1/scanrule/{id}");
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+    }
+
+    /// <summary>
+    /// When a scanning address is blocked: score, window and duration, the same on all servers
+    /// </summary>
+    public async Task<ScanSettings> ScanSettingsGet()
+    {
+      var request = CreateRequest(HttpMethod.Get, "/api/v1/scanrule/settings");
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<ScanSettings>(_jsonSerializerOptions);
+      return result;
+    }
+
+    public async Task<ScanSettings> ScanSettingsPut(ScanSettings scanSettings)
+    {
+      var request = CreateRequest(HttpMethod.Put, "/api/v1/scanrule/settings", scanSettings);
+
+      var response = await _httpClient.SendAsync(request);
+      await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
+      var result = await response.Content.ReadFromJsonAsync<ScanSettings>(_jsonSerializerOptions);
+      return result;
+    }
+
+    #endregion
+
     #region AcmeAccount
 
     public async Task<IReadOnlyCollection<AcmeAccount>> AcmeAccountGet()

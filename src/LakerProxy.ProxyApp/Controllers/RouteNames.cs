@@ -27,6 +27,14 @@ namespace LakerProxy.ProxyApp.Controllers
     public const string AclListPutById = nameof(AclListPutById);
     public const string AclListDelete = nameof(AclListDelete);
 
+    public const string ScanRuleGet = nameof(ScanRuleGet);
+    public const string ScanRuleGetById = nameof(ScanRuleGetById);
+    public const string ScanRulePost = nameof(ScanRulePost);
+    public const string ScanRulePutById = nameof(ScanRulePutById);
+    public const string ScanRuleDelete = nameof(ScanRuleDelete);
+    public const string ScanSettingsGet = nameof(ScanSettingsGet);
+    public const string ScanSettingsPut = nameof(ScanSettingsPut);
+
     public const string AcmeAccountGet = nameof(AcmeAccountGet);
     public const string AcmeAccountGetById = nameof(AcmeAccountGetById);
     public const string AcmeAccountPost = nameof(AcmeAccountPost);

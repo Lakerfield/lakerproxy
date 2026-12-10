@@ -128,7 +128,7 @@ namespace LakerProxy.WebApi.Models
     /// <summary>Utc, when the block was first made.</summary>
     public DateTime? CreatedAt { get; set; }
 
-    /// <summary>Who or what blocked: "manual", "auth-failure", "suspicious-request" or "feed".</summary>
+    /// <summary>Who or what blocked: "manual", "auth-failure", "scan" or "feed".</summary>
     public string Source { get; set; } = "";
 
     /// <summary>Why, in words: e.g. the request that triggered it; for a feed entry the url of the feed.</summary>

@@ -42,6 +42,8 @@ namespace LakerProxy.Bson
       BsonClassMap.RegisterClassMap<AcmeLog>(AutoMapAndShortGuidId);
       BsonClassMap.RegisterClassMap<ApiUser>(AutoMapAndShortGuidId);
       BsonClassMap.RegisterClassMap<IpBlock>(AutoMapAndShortGuidId);
+      BsonClassMap.RegisterClassMap<ScanRule>(AutoMapAndShortGuidId);
+      BsonClassMap.RegisterClassMap<ScanSettings>(AutoMapAndShortGuidId);
       BsonClassMap.RegisterClassMap<Server>(cm =>
       {
         AutoMapAndShortGuidId(cm);
@@ -63,6 +65,9 @@ namespace LakerProxy.Bson
           .SetDefaultValue(0L);
         cm.GetMemberMap(c => c.MaxWebsiteDataSize)
           .SetDefaultValue(0L);
+        // only written when the website opted out of a scan rule
+        cm.GetMemberMap(c => c.ScanRulesSkipped)
+          .SetShouldSerializeMethod(o => ((Website)o).ScanRulesSkipped.Count > 0);
       });
       BsonClassMap.RegisterClassMap<WebsiteData>(AutoMapAndShortGuidId);
     }

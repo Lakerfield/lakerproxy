@@ -36,6 +36,16 @@ namespace LakerProxy
       return services.Get<LogCollection>();
     }
 
+    public static ScanRuleCollection ScanRule(this AppServices services)
+    {
+      return services.Get<ScanRuleCollection>();
+    }
+
+    public static ScanSettingsCollection ScanSettings(this AppServices services)
+    {
+      return services.Get<ScanSettingsCollection>();
+    }
+
     public static ServerCollection Server(this AppServices services)
     {
       return services.Get<ServerCollection>();

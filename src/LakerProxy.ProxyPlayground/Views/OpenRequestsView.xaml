@@ -1,7 +1,7 @@
 <Window x:Class="LakerProxy.ProxyPlayground.Views.OpenRequestsView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="1100" Height="560" MinWidth="640" MinHeight="240"
+        Width="1200" Height="560" MinWidth="640" MinHeight="240"
         WindowStartupLocation="CenterOwner">
   <Grid Margin="8">
     <Grid.RowDefinitions>
@@ -53,6 +53,9 @@
       <DataGrid.Columns>
         <DataGridTextColumn Header="Started" Binding="{Binding StartedAt, StringFormat=HH:mm:ss}" SortMemberPath="Id" />
         <DataGridTextColumn Header="Address" Binding="{Binding RemoteIp}" />
+        <!-- from the ip data on this computer; empty until it was downloaded (button below) -->
+        <DataGridTextColumn Header="Country" Binding="{Binding Country}" />
+        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" MaxWidth="260" />
         <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
         <DataGridTextColumn Header="Host" Binding="{Binding Host}" />
         <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" />
@@ -67,8 +70,17 @@
     </DataGrid>
 
     <DockPanel Grid.Row="2" Margin="0,6,0,0">
-      <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectionStatus}" Foreground="DimGray" />
-      <TextBlock Text="{Binding Summary}" Foreground="DimGray" />
+      <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectionStatus}" Foreground="DimGray" VerticalAlignment="Center" />
+      <Button x:Name="UpdateIpData" DockPanel.Dock="Right" Content="Update ip data" Padding="8,1" Margin="6,0,16,0" ToolTip="Download the table of networks, their owners (as numbers) and countries again, for the Country and Network columns. It is kept on this computer; nothing is downloaded until you press this" />
+      <Button x:Name="OpenIpDataSite" DockPanel.Dock="Right" Cursor="Hand" VerticalAlignment="Center" Margin="6,0,0,0" ToolTip="The ip data comes from iptoasn.com: open the website">
+        <Button.Template>
+          <ControlTemplate TargetType="Button">
+            <TextBlock Text="iptoasn.com" Foreground="#0066CC" TextDecorations="Underline" />
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding IpDataStatus}" Foreground="DimGray" VerticalAlignment="Center" Margin="16,0,0,0" />
+      <TextBlock Text="{Binding Summary}" Foreground="DimGray" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
   </Grid>
 </Window>

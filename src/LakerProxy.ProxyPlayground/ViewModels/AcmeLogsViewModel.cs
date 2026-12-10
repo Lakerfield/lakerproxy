@@ -13,7 +13,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
 {
   public class AcmeLogsViewModel : BaseTabViewModel<ProxyServer>
   {
-    public override string IconKey => "Icon.DocumentBulletList";
+    public override string IconKey => "Icon.DocumentCertificate";
 
     private const int MaxEntries = 2000;
     private const int StreamHistory = 100;

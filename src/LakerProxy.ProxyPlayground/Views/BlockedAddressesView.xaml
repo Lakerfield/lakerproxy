@@ -60,7 +60,7 @@
       </DataGrid.Columns>
     </DataGrid>
 
-    <!-- blocks made at runtime (by hand, repeated login failures, suspicious request filter) first,
+    <!-- blocks made at runtime (by hand, repeated login failures, scan rules) first,
          then the entries of the feeds in grey -->
     <DataGrid ItemsSource="{Binding Addresses}"
               SelectedItem="{Binding SelectedAddress}"
@@ -81,6 +81,9 @@
       </DataGrid.RowStyle>
       <DataGrid.Columns>
         <DataGridTextColumn Header="Address" Binding="{Binding Address}" />
+        <!-- from the ip data on this computer; empty until it was downloaded (button below) -->
+        <DataGridTextColumn Header="Country" Binding="{Binding Country}" />
+        <DataGridTextColumn Header="Network" Binding="{Binding Network}" SortMemberPath="Asn" MaxWidth="260" />
         <DataGridTextColumn Header="Source" Binding="{Binding Source}" />
         <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*" />
         <DataGridTextColumn Header="Since" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" />
@@ -91,6 +94,17 @@
       </DataGrid.Columns>
     </DataGrid>
 
-    <TextBlock Grid.Row="3" Text="{Binding Status}" Foreground="DimGray" Margin="0,6,0,0" TextWrapping="Wrap" />
+    <DockPanel Grid.Row="3" Margin="0,6,0,0">
+      <Button x:Name="UpdateIpData" DockPanel.Dock="Right" Content="Update ip data" Padding="8,1" Margin="6,0,0,0" VerticalAlignment="Top" ToolTip="Download the table of networks, their owners (as numbers) and countries again, for the Country and Network columns. It is kept on this computer; nothing is downloaded until you press this" />
+      <Button x:Name="OpenIpDataSite" DockPanel.Dock="Right" Cursor="Hand" VerticalAlignment="Top" Margin="6,2,0,0" ToolTip="The ip data comes from iptoasn.com: open the website">
+        <Button.Template>
+          <ControlTemplate TargetType="Button">
+            <TextBlock Text="iptoasn.com" Foreground="#0066CC" TextDecorations="Underline" />
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding IpDataStatus}" Foreground="DimGray" VerticalAlignment="Top" Margin="16,2,0,0" />
+      <TextBlock Text="{Binding Status}" Foreground="DimGray" TextWrapping="Wrap" />
+    </DockPanel>
   </Grid>
 </Window>

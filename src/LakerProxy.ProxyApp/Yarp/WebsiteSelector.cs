@@ -39,6 +39,9 @@ namespace LakerProxy.ProxyApp.Yarp
       return builder
         .UseMiddleware<WebsiteContextSelectMiddleware>()
         .UseWebsiteTraffic()
+        // after the website was found (it can opt out of scan rules) and counted (a scan
+        // shows in the live requests), before anything answers the request
+        .UseMiddleware<Security.SuspiciousRequestMiddleware>()
         .UseAcmeServerCertificate()
         // after the acme handler: http-01 validation requests must reach a filtered website
         .UseWebsiteFilter()
@@ -150,6 +153,9 @@ namespace LakerProxy.ProxyApp.Yarp
     }
 
     public FilterKind Filter { get; set; }
+
+    /// <summary>The scan rules this website opted out of; null: none</summary>
+    public IReadOnlySet<ShortGuid>? ScanRulesSkipped { get; }
     public IPNetwork2::System.Net.IPNetwork2[] FilterAcl { get; set; } = Array.Empty<IPNetwork2::System.Net.IPNetwork2>();
 
     public WebsiteWithCertificate(Website website, IReadOnlyDictionary<string, AclList> aclLists = null)
@@ -157,6 +163,8 @@ namespace LakerProxy.ProxyApp.Yarp
       Hostname = website.Hostname;
       Website = website;
       Filter = website.Filter;
+      if (website.ScanRulesSkipped.Count > 0)
+        ScanRulesSkipped = new HashSet<ShortGuid>(website.ScanRulesSkipped);
 
       // "@name" entries come from the named acl lists; an unknown name or a bad entry
       // is skipped (and logged) instead of taking the whole website down

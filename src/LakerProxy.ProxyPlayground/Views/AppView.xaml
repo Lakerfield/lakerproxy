@@ -26,8 +26,9 @@
       <Button x:Name="OpenServers" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Server}" ToolTip="Open servers from connected proxy server" />
       <Button x:Name="OpenAcmeAccounts" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Key}" ToolTip="Open acme accounts from connected proxy server" />
       <Button x:Name="OpenAclLists" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Filter}" ToolTip="Open acl lists (named ip lists for website filters) from connected proxy server" />
+      <Button x:Name="OpenScanRules" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Target}" ToolTip="Open scan rules (which requests count as a scan, and when the address is blocked) from connected proxy server" />
       <Button x:Name="OpenLogs" Style="{StaticResource IconButton}" Content="{StaticResource Icon.TextBulletListSquare}" ToolTip="Open live logs from connected proxy server" />
-      <Button x:Name="OpenAcmeLogs" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentBulletList}" ToolTip="Open live acme logs from connected proxy server" />
+      <Button x:Name="OpenAcmeLogs" Style="{StaticResource IconButton}" Content="{StaticResource Icon.DocumentCertificate}" ToolTip="Open live acme logs from connected proxy server" />
 
       <Button x:Name="OpenSettingsFile" Style="{StaticResource IconButton}" Content="{StaticResource Icon.Settings}" ToolTip="Open app settings file in notepad" Margin="8,0,0,0" />
 
