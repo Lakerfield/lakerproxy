@@ -41,9 +41,54 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       set
       {
         if (Equals(value, _selectedAddress)) return;
+        // a click on a row puts its address in the input field, to adjust and block; not when
+        // a refresh selects the same address again, that would wipe what was typed meanwhile
+        var copy = value != null && value.Address != _selectedAddress?.Address;
         _selectedAddress = value;
+        if (copy)
+          NewAddress = value.Address;
         NotifyOfPropertyChange();
         NotifyOfPropertyChange(() => CanUnblock);
+        NotifyOfPropertyChange(() => CanExtend);
+      }
+    }
+
+    /// <summary>
+    /// How long a new block lasts, and to where Extend moves the end of the selected one
+    /// </summary>
+    public BlockDuration[] BlockDurations { get; } =
+    {
+      new BlockDuration("1 hour", 60),
+      new BlockDuration("1 day", 24 * 60),
+      new BlockDuration("1 week", 7 * 24 * 60),
+      new BlockDuration("until restart", 0),
+    };
+
+    private BlockDuration _selectedBlockDuration;
+    public BlockDuration SelectedBlockDuration
+    {
+      get { return _selectedBlockDuration; }
+      set
+      {
+        if (Equals(value, _selectedBlockDuration)) return;
+        _selectedBlockDuration = value;
+        NotifyOfPropertyChange();
+      }
+    }
+
+    private string _newAddress = "";
+    /// <summary>
+    /// The address to block by hand: an ip address, or a network of any size as "address/prefix"
+    /// </summary>
+    public string NewAddress
+    {
+      get { return _newAddress; }
+      set
+      {
+        if (Equals(value, _newAddress)) return;
+        _newAddress = value;
+        NotifyOfPropertyChange();
+        NotifyOfPropertyChange(() => CanAdd);
       }
     }
 
@@ -63,6 +108,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     {
       _client = client;
       _title = title;
+      _selectedBlockDuration = BlockDurations[1];
     }
 
     protected override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -119,6 +165,65 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       {
         App.ShowException("Unblock failed", exception);
       }
+    }
+
+    /// <summary>
+    /// Blocks the typed address for the chosen duration
+    /// </summary>
+    public async void Add()
+    {
+      var address = (NewAddress ?? "").Trim();
+      var duration = SelectedBlockDuration;
+      if (address.Length == 0 || duration == null)
+        return;
+
+      try
+      {
+        var result = await _client.TrafficBlock(address, duration.Minutes, "added by hand");
+        NewAddress = "";
+        await Load();
+        Status = $"Blocked {result.Address} for {duration.Name}, {result.DroppedRequests} open request(s) dropped";
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Block failed", exception);
+      }
+    }
+
+    public bool CanAdd
+    {
+      get { return !string.IsNullOrWhiteSpace(NewAddress); }
+    }
+
+    /// <summary>
+    /// Moves the end of the selected block to the chosen duration from now; source, reason and
+    /// counters stay. The server never makes a block shorter.
+    /// </summary>
+    public async void Extend()
+    {
+      var row = SelectedAddress;
+      var duration = SelectedBlockDuration;
+      if (row == null || duration == null || row.FromFeed)
+        return;
+
+      try
+      {
+        await _client.TrafficBlock(row.Address, duration.Minutes, extend: true);
+        await Load();
+        Status = $"{row.Address} is blocked for at least {duration.Name} from now";
+      }
+      catch (Exception exception)
+      {
+        App.ShowException("Extend failed", exception);
+      }
+    }
+
+    /// <summary>
+    /// A feed entry has no end of its own: it stays as long as it is on the feed
+    /// </summary>
+    public bool CanExtend
+    {
+      get { return SelectedAddress != null && !SelectedAddress.FromFeed; }
     }
 
     /// <summary>

@@ -303,12 +303,15 @@ namespace LakerProxy.WebApi
     }
 
     /// <summary>
-    /// Refuses an address on the connected server (ipv6: its /64) and drops its open requests.
-    /// Zero minutes: until the server restarts.
+    /// Refuses an address or a network on the connected server and drops its open requests.
+    /// The address is an ip address (ipv6: its /64) or a network as "address/prefix" (ipv4 /8
+    /// to /32, ipv6 /16 to /64); with subnet an address without a prefix means its /24 or /48.
+    /// Zero minutes: until the server restarts. With extend a block that exists keeps its
+    /// source and reason; a block is never made shorter.
     /// </summary>
-    public async Task<BlockAddressResult> TrafficBlock(string address, int minutes, string reason = null)
+    public async Task<BlockAddressResult> TrafficBlock(string address, int minutes, string reason = null, bool subnet = false, bool extend = false)
     {
-      var request = CreateRequest(HttpMethod.Post, "/api/v1/traffic/block", new BlockAddressRequest() { Address = address, Minutes = minutes, Reason = reason ?? "" });
+      var request = CreateRequest(HttpMethod.Post, "/api/v1/traffic/block", new BlockAddressRequest() { Address = address, Minutes = minutes, Reason = reason ?? "", Subnet = subnet, Extend = extend });
 
       var response = await _httpClient.SendAsync(request);
       await ApiException.EnsureSuccess(response, _jsonSerializerOptions);
@@ -332,7 +335,7 @@ namespace LakerProxy.WebApi
     }
 
     /// <summary>
-    /// Takes an address as the block list gives it: an ipv4 address or an ipv6 "prefix::/64".
+    /// Takes an address as the block list gives it: an address, an ipv6 "prefix::/64" or a network "address/prefix".
     /// </summary>
     public async Task<BlockAddressResult> TrafficUnblock(string address)
     {

@@ -63,6 +63,7 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         _selectedRequest = value;
         NotifyOfPropertyChange();
         NotifyOfPropertyChange(() => CanBlock);
+        NotifyOfPropertyChange(() => CanBlockSubnet);
       }
     }
 
@@ -77,6 +78,28 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange();
         _requestsView.Refresh();
       }
+    }
+
+    private bool _showManagerRequests;
+    /// <summary>
+    /// Off by default: the manager's own polling of the traffic api (once per second while the
+    /// traffic view is on, plus this stream) would flood the list. While off those requests are
+    /// not kept, so switching it on shows them from then on.
+    /// </summary>
+    public bool ShowManagerRequests
+    {
+      get { return _showManagerRequests; }
+      set
+      {
+        if (Equals(value, _showManagerRequests)) return;
+        _showManagerRequests = value;
+        NotifyOfPropertyChange();
+      }
+    }
+
+    private static bool IsManagerRequest(OpenRequest request)
+    {
+      return request.Path != null && request.Path.StartsWith("/api/v1/traffic", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool _paused;
@@ -287,11 +310,16 @@ namespace LakerProxy.ProxyPlayground.ViewModels
           if (requestEvent.Request == null)
             return;
           _snapshotIds?.Add(requestEvent.Request.Id);
+          if (!ShowManagerRequests && IsManagerRequest(requestEvent.Request))
+            return;
           FindOrAdd(requestEvent.Request);
           return;
 
         case RequestEvent.TypeEnd:
           if (requestEvent.Request == null)
+            return;
+          // a hidden request that is on screen anyway (the option was on when it started) still ends
+          if (!ShowManagerRequests && IsManagerRequest(requestEvent.Request) && !_rowsById.ContainsKey(requestEvent.Request.Id))
             return;
           // also when the start was never seen (it fell before this stream)
           FindOrAdd(requestEvent.Request).End(requestEvent);
@@ -349,7 +377,42 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
 
-    public async void Block()
+    public void Block()
+    {
+      BlockSelected(subnet: false);
+    }
+
+    /// <summary>
+    /// Blocks the whole network of the selected address, the /24 of an ipv4 address or the /48
+    /// of an ipv6 address: scans often come from the whole block
+    /// </summary>
+    public void BlockSubnet()
+    {
+      BlockSelected(subnet: true);
+    }
+
+    public bool CanBlockSubnet
+    {
+      get { return CanBlock && SubnetOf(SelectedRequest.RemoteIp) != null; }
+    }
+
+    /// <summary>
+    /// The network a subnet block covers, as the server writes it: "a.b.c.0/24" for an ipv4
+    /// address, "prefix::/48" for an ipv6 address; null when it is not an address
+    /// </summary>
+    private static string SubnetOf(string address)
+    {
+      if (!System.Net.IPAddress.TryParse(address ?? "", out var ip))
+        return null;
+      if (ip.IsIPv4MappedToIPv6)
+        ip = ip.MapToIPv4();
+      var bytes = ip.GetAddressBytes();
+      var networkBytes = bytes.Length == 4 ? 3 : 6;
+      Array.Clear(bytes, networkBytes, bytes.Length - networkBytes);
+      return $"{new System.Net.IPAddress(bytes)}/{networkBytes * 8}";
+    }
+
+    private async void BlockSelected(bool subnet)
     {
       var row = SelectedRequest;
       var duration = SelectedBlockDuration;
@@ -357,17 +420,24 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         return;
 
       var address = row.RemoteIp;
-      var open = Requests.Count(r => r.IsActive && r.RemoteIp == address);
-      var question = $"Block {address} for {duration.Name}?{Environment.NewLine}{Environment.NewLine}"
-                     + $"The server refuses every request from this address, on all websites, and drops its {open} open request(s) shown here. "
-                     + "An ipv6 address blocks its whole /64 network.";
-      if (MessageBox.Show(question, "Block address", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+      var network = subnet ? SubnetOf(address) : null;
+      if (subnet && network == null)
+        return;
+
+      var target = subnet ? network : address;
+      var open = Requests.Count(r => r.IsActive && (subnet ? SubnetOf(r.RemoteIp) == network : r.RemoteIp == address));
+      var question = $"Block {target} for {duration.Name}?{Environment.NewLine}{Environment.NewLine}"
+                     + (subnet
+                       ? $"The server refuses every request from every address in this network, on all websites, and drops its {open} open request(s) shown here."
+                       : $"The server refuses every request from this address, on all websites, and drops its {open} open request(s) shown here. "
+                         + "An ipv6 address blocks its whole /64 network.");
+      if (MessageBox.Show(question, subnet ? "Block network" : "Block address", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         return;
 
       try
       {
         // the reason in the list of blocked addresses: the request that was selected here
-        var result = await _client.TrafficBlock(address, duration.Minutes, $"{row.Method} {row.Host}{row.Path}");
+        var result = await _client.TrafficBlock(address, duration.Minutes, $"{row.Method} {row.Host}{row.Path}", subnet);
         ConnectionStatus = $"Blocked {result.Address}, {result.DroppedRequests} open request(s) dropped";
       }
       catch (Exception exception)

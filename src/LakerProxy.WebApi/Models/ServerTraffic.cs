@@ -97,6 +97,7 @@ namespace LakerProxy.WebApi.Models
 
   public class BlockAddressRequest
   {
+    /// <summary>An ip address (ipv6: its /64), or a network as "address/prefix": ipv4 /8 to /32, ipv6 /16 to /64.</summary>
     public string Address { get; set; } = "";
 
     /// <summary>0 or less: until the server restarts.</summary>
@@ -104,6 +105,12 @@ namespace LakerProxy.WebApi.Models
 
     /// <summary>Optional: why, shown in the list of blocked addresses.</summary>
     public string Reason { get; set; } = "";
+
+    /// <summary>For an address without a prefix: block its whole network, the /24 of an ipv4 address or the /48 of an ipv6 address.</summary>
+    public bool Subnet { get; set; }
+
+    /// <summary>A block that exists keeps its source and reason, only its end moves (never earlier).</summary>
+    public bool Extend { get; set; }
   }
 
   /// <summary>

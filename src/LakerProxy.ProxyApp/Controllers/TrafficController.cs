@@ -245,8 +245,12 @@ namespace LakerProxy.ProxyApp.Controllers
 
     // POST: api/v1/traffic/block
     /// <summary>
-    /// Refuses an address on this server (ipv6: its whole /64) for a number of minutes, or until
-    /// the server restarts, and drops its open requests. The block lives in memory of this server.
+    /// Refuses an address or a network on this server for a number of minutes, or until the
+    /// server restarts, and drops its open requests. The address is an ip address (ipv6: its
+    /// whole /64) or a network as "address/prefix": ipv4 from /8, ipv6 from /16 to /64. With
+    /// Subnet an address without a prefix means its /24 (ipv4) or /48 (ipv6). The block lives
+    /// in memory of this server. A block that exists is only ever made longer; with Extend it
+    /// keeps its source and reason.
     /// </summary>
     [HttpPost("block", Name = RouteNames.TrafficBlock)]
     [ProducesResponseType(typeof(ApiBlockResult), StatusCodes.Status200OK)]
@@ -260,9 +264,10 @@ namespace LakerProxy.ProxyApp.Controllers
         return error;
       try
       {
-        if (!IPAddress.TryParse((value?.Address ?? "").Trim(), out var address))
-          return GenerateErrorBadRequest("address", $"Cannot parse '{value?.Address}' as ip address");
-        if (_blocklist.IsAllowed(address))
+        if (!TryParseBlockTarget(value?.Address, value?.Subnet ?? false, out var address, out var rangePrefix, out var parseError))
+          return GenerateErrorBadRequest("address", parseError);
+        // a network is not refused for an allow listed address in it: those stay allowed anyway
+        if (rangePrefix == null && _blocklist.IsAllowed(address))
           return GenerateErrorBadRequest("address", $"{address} is on the allow list of the server and cannot be blocked");
         // an address that is blocked already goes on: a block is only ever extended, so a
         // temporary one (login failures) can be made longer or permanent by hand
@@ -274,16 +279,29 @@ namespace LakerProxy.ProxyApp.Controllers
           ? $"{reason} (blocked from {HttpContext.Connection.RemoteIpAddress})"
           : $"blocked from {HttpContext.Connection.RemoteIpAddress}";
 
-        if (value.Minutes > 0)
-          _blocklist.Block(address, TimeSpan.FromMinutes(value.Minutes), BlockSource.Manual, reason);
+        var duration = value.Minutes > 0 ? TimeSpan.FromMinutes(value.Minutes) : (TimeSpan?)null;
+        string blocked;
+        if (rangePrefix != null)
+        {
+          blocked = _blocklist.BlockRange(address, rangePrefix.Value, duration, BlockSource.Manual, reason, value.Extend);
+        }
         else
-          _blocklist.BlockPermanently(address, BlockSource.Manual, reason);
+        {
+          blocked = address.ToString();
+          if (duration != null)
+            _blocklist.Block(address, duration.Value, BlockSource.Manual, reason, value.Extend);
+          else
+            _blocklist.BlockPermanently(address, BlockSource.Manual, reason, value.Extend);
+        }
 
-        // never lock the caller out of the management api (an ipv6 block covers the /64)
+        // never lock the caller out of the management api (an ipv6 block covers the /64, a network all of it)
         if (_blocklist.IsBlocked(HttpContext.Connection.RemoteIpAddress))
         {
-          _blocklist.RemoveRuntimeBlock(address);
-          return GenerateErrorBadRequest("address", $"{address} is the address this request comes from");
+          if (rangePrefix != null)
+            _blocklist.RemoveRuntimeRange(address, rangePrefix.Value);
+          else
+            _blocklist.RemoveRuntimeBlock(address);
+          return GenerateErrorBadRequest("address", $"{blocked} covers the address this request comes from");
         }
 
         var dropped = 0;
@@ -292,9 +310,9 @@ namespace LakerProxy.ProxyApp.Controllers
           if (_blocklist.IsBlocked(request.RemoteIp) && request.Abort())
             dropped++;
         }
-        Console.WriteLine($"BLOCKED-IP:  {address} by {HttpContext.Connection.RemoteIpAddress}, {(value.Minutes > 0 ? $"{value.Minutes} minutes" : "until restart")}, {dropped} open request(s) dropped");
+        Console.WriteLine($"BLOCKED-IP:  {blocked} by {HttpContext.Connection.RemoteIpAddress}, {(value.Minutes > 0 ? $"{value.Minutes} minutes" : "until restart")}, {dropped} open request(s) dropped");
 
-        return Ok(new ApiBlockResult() { Address = address.ToString(), Blocked = true, DroppedRequests = dropped });
+        return Ok(new ApiBlockResult() { Address = blocked, Blocked = true, DroppedRequests = dropped });
       }
       catch (Exception e)
       {
@@ -318,22 +336,86 @@ namespace LakerProxy.ProxyApp.Controllers
         return error;
       try
       {
-        // the list writes an ipv6 block as "prefix::/64"
-        var text = (address ?? "").Trim();
-        if (text.EndsWith("/64", StringComparison.Ordinal))
-          text = text.Substring(0, text.Length - 3);
-        if (!IPAddress.TryParse(text, out var ip))
-          return GenerateErrorBadRequest("address", $"Cannot parse '{address}' as ip address");
+        // as the list writes it: an address, an ipv6 "prefix::/64" or a network "address/prefix"
+        if (!TryParseBlockTarget(address, false, out var ip, out var rangePrefix, out var parseError))
+          return GenerateErrorBadRequest("address", parseError);
 
-        _blocklist.RemoveRuntimeBlock(ip);
-        Console.WriteLine($"UNBLOCKED-IP: {ip} by {HttpContext.Connection.RemoteIpAddress}");
+        if (rangePrefix != null)
+          _blocklist.RemoveRuntimeRange(ip, rangePrefix.Value);
+        else
+          _blocklist.RemoveRuntimeBlock(ip);
+        Console.WriteLine($"UNBLOCKED-IP: {(address ?? "").Trim()} by {HttpContext.Connection.RemoteIpAddress}");
 
-        return Ok(new ApiBlockResult() { Address = ip.ToString(), Blocked = _blocklist.IsBlocked(ip) });
+        return Ok(new ApiBlockResult() { Address = (address ?? "").Trim(), Blocked = _blocklist.IsBlocked(ip) });
       }
       catch (Exception e)
       {
         return e.ToActionResult();
       }
+    }
+
+    /// <summary>
+    /// Reads what to block or unblock: an ip address, or a network as "address/prefix". A range
+    /// prefix comes back for a network; without one it is a single address (ipv6: its /64, so
+    /// "/64" and "/32" on ipv4 are single addresses too). With subnet an address without a
+    /// prefix means its /24 (ipv4) or /48 (ipv6).
+    /// </summary>
+    private static bool TryParseBlockTarget(string text, bool subnet, out IPAddress address, out int? rangePrefix, out string error)
+    {
+      address = null;
+      rangePrefix = null;
+      error = null;
+
+      var input = (text ?? "").Trim();
+      var addressText = input;
+      int? prefix = null;
+
+      var slash = input.IndexOf('/');
+      if (slash >= 0)
+      {
+        addressText = input.Substring(0, slash);
+        if (!int.TryParse(input.Substring(slash + 1), out var parsed))
+        {
+          error = $"Cannot parse '{input}' as ip address or network";
+          return false;
+        }
+        prefix = parsed;
+      }
+
+      if (!IPAddress.TryParse(addressText, out address))
+      {
+        error = $"Cannot parse '{input}' as ip address or network";
+        return false;
+      }
+      if (address.IsIPv4MappedToIPv6)
+        address = address.MapToIPv4();
+
+      var ipv4 = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+      if (!ipv4 && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+      {
+        error = $"'{input}' is not an ipv4 or ipv6 address";
+        return false;
+      }
+
+      if (prefix == null && subnet)
+        prefix = ipv4 ? 24 : 48;
+      if (prefix == null)
+        return true;
+
+      var single = ipv4 ? 32 : 64;
+      var minimum = ipv4 ? MaliciousIpBlocklist.MinIpv4RangePrefix : MaliciousIpBlocklist.MinIpv6RangePrefix;
+      if (prefix == single)
+        return true;
+      if (prefix < minimum || prefix > single)
+      {
+        error = ipv4
+          ? $"An ipv4 network must be between /{minimum} and /32"
+          : $"An ipv6 network must be between /{minimum} and /64 (ipv6 is judged on its first 64 bits)";
+        return false;
+      }
+
+      rangePrefix = prefix;
+      return true;
     }
 
     private static ApiRequestEntity ToWeb(TrafficRequestState request)

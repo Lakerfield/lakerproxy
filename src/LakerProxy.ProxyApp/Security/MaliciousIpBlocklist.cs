@@ -18,6 +18,11 @@ public sealed class MaliciousIpBlocklist
   private readonly RuntimeBlockIndex<uint> _runtimeIpv4 = new();
   private readonly RuntimeBlockIndex<ulong> _runtimeIpv6Prefix64 = new();
 
+  private readonly RuntimeRangeBlocks _runtimeRanges = new();
+
+  public const int MinIpv4RangePrefix = 8;
+  public const int MinIpv6RangePrefix = 16;
+
   // bron, reden en tellers per runtime blokkade, naast de index die alleen de vervaltijd kent
   private readonly ConcurrentDictionary<uint, RuntimeBlockInfo> _infoIpv4 = new();
   private readonly ConcurrentDictionary<ulong, RuntimeBlockInfo> _infoIpv6Prefix64 = new();
@@ -148,6 +153,8 @@ public sealed class MaliciousIpBlocklist
             _infoIpv4.TryGetValue(key, out info);
             return BlockOrigin.Runtime;
           }
+          if (!_runtimeRanges.IsEmpty && _runtimeRanges.TryFindIpv4(key, nowUtcTicks, out info))
+            return BlockOrigin.Runtime;
           return snapshot.ContainsIpv4(key) ? BlockOrigin.Feed : BlockOrigin.None;
         }
 
@@ -159,6 +166,8 @@ public sealed class MaliciousIpBlocklist
             _infoIpv6Prefix64.TryGetValue(key, out info);
             return BlockOrigin.Runtime;
           }
+          if (!_runtimeRanges.IsEmpty && _runtimeRanges.TryFindIpv6Prefix64(key, nowUtcTicks, out info))
+            return BlockOrigin.Runtime;
           return snapshot.ContainsIpv6Prefix64(key) ? BlockOrigin.Feed : BlockOrigin.None;
         }
 
@@ -175,13 +184,14 @@ public sealed class MaliciousIpBlocklist
   }
 
   /// <summary>
-  /// Voeg een tijdelijk runtime block toe.
-  /// IPv6 blokkeert het gehele /64-prefix.
+  /// Voeg een tijdelijk runtime block toe voor een los adres.
+  /// IPv6 blokkeert het gehele /64-prefix. Een heel netwerk gaat via BlockRange.
   /// Een bestaande blokkade wordt alleen verlengd, nooit verkort.
   /// Source (zie BlockSource) en reason zeggen wie of wat blokkeerde en waarom; bij een
-  /// bestaande blokkade vervangen ze de vorige, de tellers lopen door.
+  /// bestaande blokkade vervangen ze de vorige, de tellers lopen door. Met keepDescription
+  /// houdt een bestaande blokkade zijn bron en reden (verlengen).
   /// </summary>
-  public void Block(IPAddress address, TimeSpan duration, string source, string reason)
+  public void Block(IPAddress address, TimeSpan duration, string source, string reason, bool keepDescription = false)
   {
     ArgumentNullException.ThrowIfNull(address);
 
@@ -204,7 +214,7 @@ public sealed class MaliciousIpBlocklist
         {
           var key = IpAddressNumeric.ToUInt32(address);
           _runtimeIpv4.AddOrExtend(key, expiresAtUtcTicks);
-          Describe(_infoIpv4, key, source, reason);
+          Describe(_infoIpv4, key, source, reason, keepDescription);
           break;
         }
 
@@ -212,7 +222,7 @@ public sealed class MaliciousIpBlocklist
         {
           var key = IpAddressNumeric.ToIpv6Prefix64(address);
           _runtimeIpv6Prefix64.AddOrExtend(key, expiresAtUtcTicks);
-          Describe(_infoIpv6Prefix64, key, source, reason);
+          Describe(_infoIpv6Prefix64, key, source, reason, keepDescription);
           break;
         }
 
@@ -222,10 +232,10 @@ public sealed class MaliciousIpBlocklist
   }
 
   /// <summary>
-  /// Voeg een permanente runtime blokkade toe.
+  /// Voeg een permanente runtime blokkade toe voor een los adres.
   /// IPv6 blokkeert het gehele /64-prefix.
   /// </summary>
-  public void BlockPermanently(IPAddress address, string source, string reason)
+  public void BlockPermanently(IPAddress address, string source, string reason, bool keepDescription = false)
   {
     ArgumentNullException.ThrowIfNull(address);
 
@@ -240,7 +250,7 @@ public sealed class MaliciousIpBlocklist
         {
           var key = IpAddressNumeric.ToUInt32(address);
           _runtimeIpv4.AddOrExtendPermanently(key);
-          Describe(_infoIpv4, key, source, reason);
+          Describe(_infoIpv4, key, source, reason, keepDescription);
           break;
         }
 
@@ -248,7 +258,7 @@ public sealed class MaliciousIpBlocklist
         {
           var key = IpAddressNumeric.ToIpv6Prefix64(address);
           _runtimeIpv6Prefix64.AddOrExtendPermanently(key);
-          Describe(_infoIpv6Prefix64, key, source, reason);
+          Describe(_infoIpv6Prefix64, key, source, reason, keepDescription);
           break;
         }
 
@@ -257,18 +267,70 @@ public sealed class MaliciousIpBlocklist
     }
   }
 
-  // de blokkade zelf staat al in de index voordat de beschrijving erbij komt: een opruimronde
-  // die er tussendoor loopt ziet dus een geldige blokkade en laat de beschrijving staan
-  private void Describe<TKey>(ConcurrentDictionary<TKey, RuntimeBlockInfo> infos, TKey key, string source, string reason)
-      where TKey : notnull
+  /// <summary>
+  /// Blokkeert een heel netwerk: IPv4 van /8 tot /32, IPv6 van /16 tot /64. Geen duration
+  /// betekent tot het proces stopt. Een bestaande blokkade op precies dit netwerk wordt alleen
+  /// verlengd, nooit verkort. Adressen in de allow list blijven toegelaten. Geeft het netwerk
+  /// terug zoals GetRuntimeBlocks het schrijft ("netwerk/prefix").
+  /// </summary>
+  public string BlockRange(IPAddress network, int prefixLength, TimeSpan? duration, string source, string reason, bool keepDescription = false)
   {
-    var info = infos.GetOrAdd(key, _ => new RuntimeBlockInfo(_timeProvider.GetUtcNow().UtcDateTime));
-    info.Describe(source, reason);
+    ArgumentNullException.ThrowIfNull(network);
+
+    if (duration != null && duration <= TimeSpan.Zero)
+      throw new ArgumentOutOfRangeException(
+          nameof(duration),
+          "Block duration must be greater than zero.");
+
+    var range = CreateRange(network, prefixLength);
+    var now = _timeProvider.GetUtcNow();
+    var expiresAtUtcTicks = duration == null ? (long?)null : checked(now.UtcTicks + duration.Value.Ticks);
+
+    _runtimeRanges.AddOrExtend(range, expiresAtUtcTicks, now.UtcTicks, now.UtcDateTime, source, reason, keepDescription);
+    return range.Text;
   }
 
   /// <summary>
-  /// Verwijdert uitsluitend een runtime blokkade.
-  /// Een block uit de feed snapshot blijft uiteraard actief.
+  /// Verwijdert de runtime blokkade op precies dit netwerk. Blokkades op losse adressen
+  /// erbinnen en feedregels blijven staan.
+  /// </summary>
+  public bool RemoveRuntimeRange(IPAddress network, int prefixLength)
+  {
+    ArgumentNullException.ThrowIfNull(network);
+    return _runtimeRanges.Remove(CreateRange(network, prefixLength));
+  }
+
+  private static RuntimeRange CreateRange(IPAddress network, int prefixLength)
+  {
+    var minimum = IpAddressNumeric.Normalize(network).AddressFamily == AddressFamily.InterNetwork
+      ? MinIpv4RangePrefix
+      : MinIpv6RangePrefix;
+
+    if (prefixLength < minimum || !RuntimeRange.TryCreate(network, prefixLength, out var range))
+      throw new ArgumentOutOfRangeException(nameof(prefixLength), $"Prefix length {prefixLength} is not allowed for {network}.");
+
+    return range;
+  }
+
+  // de blokkade zelf staat al in de index voordat de beschrijving erbij komt: een opruimronde
+  // die er tussendoor loopt ziet dus een geldige blokkade en laat de beschrijving staan
+  private void Describe<TKey>(ConcurrentDictionary<TKey, RuntimeBlockInfo> infos, TKey key, string source, string reason, bool keepDescription)
+      where TKey : notnull
+  {
+    var created = false;
+    var info = infos.GetOrAdd(key, _ =>
+    {
+      created = true;
+      return new RuntimeBlockInfo(_timeProvider.GetUtcNow().UtcDateTime);
+    });
+    if (created || !keepDescription)
+      info.Describe(source, reason);
+  }
+
+  /// <summary>
+  /// Verwijdert uitsluitend een runtime blokkade op een los adres.
+  /// Een block uit de feed snapshot blijft uiteraard actief, net als een blokkade op een
+  /// netwerk waar het adres in valt (zie RemoveRuntimeRange).
   /// </summary>
   public bool RemoveRuntimeBlock(IPAddress address)
   {
@@ -299,7 +361,8 @@ public sealed class MaliciousIpBlocklist
 
   /// <summary>
   /// De runtime blokkades die nu gelden (handmatig en automatisch, niet de feed), als adres
-  /// dat RemoveRuntimeBlock weer accepteert. IPv6 is het /64-prefix, geschreven als "prefix::/64".
+  /// of netwerk. Een los IPv6 adres is het /64-prefix, geschreven als "prefix::/64"; een
+  /// netwerk staat er als "netwerk/prefix" (RemoveRuntimeRange).
   /// Geen vervaltijd betekent: tot het proces stopt.
   /// </summary>
   public List<RuntimeBlock> GetRuntimeBlocks()
@@ -323,6 +386,9 @@ public sealed class MaliciousIpBlocklist
       result.Add(new RuntimeBlock($"{new IPAddress(bytes)}/64", expiresAtUtc, info));
     }
 
+    foreach (var (text, expiresAtUtc, info) in _runtimeRanges.GetActive(nowUtcTicks))
+      result.Add(new RuntimeBlock(text, expiresAtUtc, info));
+
     return result;
   }
 
@@ -343,6 +409,7 @@ public sealed class MaliciousIpBlocklist
 
     _runtimeIpv4.RemoveExpired(nowUtcTicks);
     _runtimeIpv6Prefix64.RemoveExpired(nowUtcTicks);
+    _runtimeRanges.RemoveExpired(nowUtcTicks);
 
     foreach (var entry in _infoIpv4)
     {
