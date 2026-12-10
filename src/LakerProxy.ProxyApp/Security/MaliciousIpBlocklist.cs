@@ -25,6 +25,9 @@ public sealed class MaliciousIpBlocklist
   public const int MinIpv4RangePrefix = 8;
   public const int MinIpv6RangePrefix = 16;
 
+  /// <summary>Een reden wordt hierop afgekapt: de tekst komt deels van de afzender</summary>
+  public const int MaxReasonLength = 256;
+
   // bron, reden en tellers per runtime blokkade, naast de index die alleen de vervaltijd kent
   private readonly ConcurrentDictionary<uint, RuntimeBlockInfo> _infoIpv4 = new();
   private readonly ConcurrentDictionary<ulong, RuntimeBlockInfo> _infoIpv6Prefix64 = new();

@@ -278,8 +278,8 @@ namespace LakerProxy.ProxyApp.Controllers
         // temporary one (login failures) can be made longer or permanent by hand
 
         var reason = (value.Reason ?? "").Trim();
-        if (reason.Length > 200)
-          reason = reason.Substring(0, 200);
+        if (reason.Length > MaliciousIpBlocklist.MaxReasonLength)
+          reason = reason.Substring(0, MaliciousIpBlocklist.MaxReasonLength);
         reason = reason.Length > 0
           ? $"{reason} (blocked from {HttpContext.Connection.RemoteIpAddress})"
           : $"blocked from {HttpContext.Connection.RemoteIpAddress}";

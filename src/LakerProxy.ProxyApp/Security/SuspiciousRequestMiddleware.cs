@@ -16,7 +16,7 @@ namespace LakerProxy.ProxyApp.Security;
 /// </summary>
 public sealed class SuspiciousRequestMiddleware
 {
-  private const int MaxReasonLength = 200;
+  private const int MaxReasonLength = MaliciousIpBlocklist.MaxReasonLength;
 
   private readonly RequestDelegate _next;
   private readonly MaliciousIpBlocklist _blocklist;
