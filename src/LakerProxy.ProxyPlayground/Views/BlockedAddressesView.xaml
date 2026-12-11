@@ -1,7 +1,7 @@
 <Window x:Class="LakerProxy.ProxyPlayground.Views.BlockedAddressesView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="980" Height="520" MinWidth="480" MinHeight="240"
+        Width="1200" Height="520" MinWidth="480" MinHeight="240"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <Style x:Key="CellRightAlign" TargetType="DataGridCell">
@@ -28,6 +28,9 @@
       <TextBlock Text="Reason" VerticalAlignment="Center" Margin="8,0,4,0" />
       <TextBox Text="{Binding NewReason, UpdateSourceTrigger=PropertyChanged}" Width="220" MaxLength="256" VerticalContentAlignment="Center" ToolTip="Why you block this address, shown in the Reason column; empty: 'added by hand'. Selecting a row puts its reason here; Extend gives a changed reason to the selected block" />
       <Button x:Name="Add" Content="Block" Padding="8,2" Margin="4,0,0,0" ToolTip="Block the typed address for the chosen duration" />
+
+      <TextBlock Text="Filter" VerticalAlignment="Center" Margin="24,0,4,0" />
+      <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalContentAlignment="Center" ToolTip="Show only the rows with these words in them (address, country, network, source, reason, blocked until), separated by a space; all words must occur, upper and lower case are the same. A word with ! in front must not occur: '!feed' hides the feed entries, 'scan !permanent' shows the scan blocks that still end" />
     </StackPanel>
 
     <!-- the blocklist feeds of the server: a failed download is red, its previous content stays in force -->

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Data;
 using Caliburn.Micro;
 using LakerProxy.ProxyPlayground.Tools;
 using LakerProxy.WebApi;
@@ -132,6 +134,49 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       }
     }
 
+    private readonly ICollectionView _addressesView;
+    private string _filter = "";
+    private string[] _filterInclude = Array.Empty<string>();
+    private string[] _filterExclude = Array.Empty<string>();
+
+    /// <summary>
+    /// Words separated by a space; a row is shown when every word occurs somewhere in it
+    /// (address, country, network, source, reason, blocked until), case does not matter.
+    /// A word with ! in front must not occur: "!feed" hides every row with "feed" in it.
+    /// The same as the filter of the live requests.
+    /// </summary>
+    public string Filter
+    {
+      get { return _filter; }
+      set
+      {
+        value = value ?? "";
+        if (Equals(value, _filter)) return;
+        _filter = value;
+
+        var words = value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        _filterInclude = words.Where(w => w[0] != '!').ToArray();
+        // a lone "!" is someone still typing: it hides nothing
+        _filterExclude = words.Where(w => w[0] == '!' && w.Length > 1).Select(w => w.Substring(1)).ToArray();
+
+        NotifyOfPropertyChange();
+        _addressesView.Refresh();
+      }
+    }
+
+    private bool HasFilter => _filterInclude.Length > 0 || _filterExclude.Length > 0;
+
+    private bool IsShown(BlockedAddressViewModel row)
+    {
+      foreach (var word in _filterInclude)
+        if (!row.Contains(word))
+          return false;
+      foreach (var word in _filterExclude)
+        if (row.Contains(word))
+          return false;
+      return true;
+    }
+
     private string _status = "";
     public string Status
     {
@@ -149,6 +194,8 @@ namespace LakerProxy.ProxyPlayground.ViewModels
       _client = client;
       _title = title;
       _selectedBlockDuration = BlockDurations[1];
+      _addressesView = CollectionViewSource.GetDefaultView(Addresses);
+      _addressesView.Filter = o => IsShown((BlockedAddressViewModel)o);
     }
 
     protected override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -235,6 +282,9 @@ namespace LakerProxy.ProxyPlayground.ViewModels
         NotifyOfPropertyChange(() => IpDataStatus);
         foreach (var row in Addresses)
           row.Refresh();
+        // country and network changed, a row can start or stop matching the filter
+        if (HasFilter)
+          _addressesView.Refresh();
       });
     }
 
@@ -408,6 +458,20 @@ namespace LakerProxy.ProxyPlayground.ViewModels
     }
 
     public string Address => _block.Address;
+
+    /// <summary>
+    /// True when the text occurs in one of the columns of the row, case does not matter
+    /// </summary>
+    public bool Contains(string text)
+    {
+      return Has(Address, text) || Has(Country, text) || Has(Network, text)
+        || Has(Source, text) || Has(Reason, text) || Has(Expires, text);
+    }
+
+    private static bool Has(string value, string text)
+    {
+      return value != null && value.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
 
     // owner and country of the address, from the ip data on this computer (see IpToAsn);
     // looked up again when other ip data was loaded
